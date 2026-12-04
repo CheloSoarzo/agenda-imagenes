@@ -1417,6 +1417,7 @@ const FERIADOS=new Set([
   "2027-01-01","2027-03-26","2027-03-27","2027-05-01","2027-05-21","2027-06-21","2027-06-28","2027-07-16","2027-08-15",
   "2027-09-17","2027-09-18","2027-09-19","2027-10-11","2027-10-31","2027-11-01","2027-12-08","2027-12-25"]);
 const DIAS_INFORME=2;   // el informe queda listo 2 días hábiles después del examen
+const HORA_INFORME="17";   // hora desde la que se ve en línea ese día (se imprime en la hoja del paciente)
 function sumarHabiles(f,n){let d=f;while(n>0){d=sumarDias(d,1);const w=parseISO(d).getDay();if(w!==0&&w!==6&&!FERIADOS.has(d))n--}return d}
 function docSin(r){return String(r||"").replace(/^\s*PAS(\s+|[.:-]+|(?=\d))/i,"")}
 function docVer(r){return /^\s*PAS(\s|[.:-]|\d)/i.test(String(r||""))?"Pasaporte "+docSin(r):String(r||"")}
@@ -1459,7 +1460,7 @@ p{margin:6px 0}
 <table><tr><td>Paciente</td><td><b>${esc(c.paciente)}</b></td></tr><tr><td>${esPas?"Pasaporte / documento":"RUT"}</td><td>${esc(docTxt)}</td></tr>
 <tr><td>Examen</td><td>${esc(c.examen||"")}</td></tr><tr><td>Fecha</td><td>${esc(fecha)} · ${esc(c.hora)}</td></tr>
 <tr><td>N° de acceso</td><td>${esc(c.accesion||"")}</td></tr>
-<tr class="listo"><td>Informe disponible desde</td><td><b>${esc(informeListo)}</b><div class="sub">${DIAS_INFORME} días hábiles después de su examen</div></td></tr></table>
+<tr class="listo"><td>Examen disponible en línea</td><td><b>${esc(informeListo)} DESDE LAS ${HORA_INFORME} HORAS</b></td></tr></table>
 <div class="acceso"><div class="acc-datos"><h2>Ver su examen en línea</h2>
 <div class="dato">Dirección: <b>${esc(url.replace(/^https?:\/\//,""))}</b></div>
 <div class="dato">Usuario: <b>${esc(docTxt)}</b> (su ${esPas?"pasaporte o documento":"RUT"})</div>
