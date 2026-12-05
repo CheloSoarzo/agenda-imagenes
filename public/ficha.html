@@ -283,7 +283,7 @@ $("#turno-llamar").addEventListener("click",async()=>{
   const t=TURNOS[citaSel]; if(!t) return;
   let box=""; try{box=localStorage.getItem("turno-box")||""}catch(e){}
   if(!box){box=(prompt("¿En qué box atiende? (por ejemplo «Box 3»)")||"").trim(); if(!box) return; try{localStorage.setItem("turno-box",box)}catch(e){}}
-  try{const r=await api("/api/turnos/llamar",{method:"POST",body:{id:t.id,puesto:`${PROF.titulo||""} ${PROF.nombre.split(" ")[0]} ${PROF.nombre.split(" ")[1]||""} · ${box}`.replace(/\s+/g," ").trim()}});
+  try{const r=await api("/api/turnos/llamar",{method:"POST",body:{id:t.id,puesto:box /* en la pantalla sale solo el box, sin el nombre del médico */}});
     TURNOS[citaSel]=r; pintarTurno(); toast(`Llamando a ${r.codigo} en la pantalla`)}catch(e){toast(e.message)}
 });
 

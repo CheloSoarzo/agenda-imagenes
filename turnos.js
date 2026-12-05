@@ -29,7 +29,7 @@ module.exports = function turnos(db, h) {
     nombre_corto TEXT NOT NULL DEFAULT '',  -- «Pedro M.» para la pantalla
     sin_cita INTEGER NOT NULL DEFAULT 0,    -- marcó RUT pero no tenía hora hoy
     estado TEXT NOT NULL DEFAULT 'espera',  -- espera | llamado | atendido | ausente
-    puesto TEXT NOT NULL DEFAULT '',        -- «Mesón 1», «Dr. Mora · Box 3»
+    puesto TEXT NOT NULL DEFAULT '',        -- «Mesón 1», «Box 3»
     llamadas INTEGER NOT NULL DEFAULT 0,
     llamado_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
     creado TEXT NOT NULL,
