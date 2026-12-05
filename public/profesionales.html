@@ -78,7 +78,8 @@ tr.tot td{font-weight:800;border-top:2px solid var(--line)}
         <div class="field"><label for="p-titulo">Título</label><select id="p-titulo"><option>Dr.</option><option>Dra.</option><option value="">(sin título)</option></select></div>
         <div class="field" style="grid-column:span 2"><label for="p-nombre">Nombre completo</label><input id="p-nombre" autocomplete="off"></div>
         <div class="field"><label for="p-rut">RUT</label><input id="p-rut" autocomplete="off" placeholder="12.345.678-9"></div>
-        <div class="field"><label for="p-esp">Especialidad</label><input id="p-esp" autocomplete="off" placeholder="Medicina general"></div>
+        <div class="field"><label for="v-esp">Especialidad</label><select id="v-esp"><option value="">— Elegir especialidad —</option></select>
+          <input id="p-esp" autocomplete="off" placeholder="Escribe la especialidad" hidden style="margin-top:6px"></div>
         <div class="field"><label for="p-reg">N° registro Superintendencia</label><input id="p-reg" autocomplete="off"></div>
         <div class="field"><label for="p-dur">Minutos por consulta</label><input id="p-dur" type="number" min="5" max="240" step="5" value="20"></div>
         <div class="field"><label for="p-usr">Usuario que entra a la ficha</label><select id="p-usr"></select></div>
@@ -86,9 +87,8 @@ tr.tot td{font-weight:800;border-top:2px solid var(--line)}
       </div>
       <fieldset class="val">
         <legend>Valores de la consulta</legend>
-        <p class="meta" style="margin:0 0 10px">Elige la <b>especialidad</b> y el <b>nivel Fonasa en que está inscrito el médico</b> (no el del centro): el código, el valor total y la bonificación se llenan solos con el arancel MLE 2026. Si el médico tiene valores distintos, puedes cambiarlos a mano.</p>
+        <p class="meta" style="margin:0 0 10px">Con la <b>especialidad</b> de arriba y el <b>nivel Fonasa en que está inscrito el médico</b> (no el del centro), el código, el valor total y la bonificación se llenan solos con el arancel MLE 2026. Si el médico tiene valores distintos, puedes cambiarlos a mano.</p>
         <div class="g3">
-          <div class="field" style="grid-column:1/-1"><label for="v-esp">Especialidad según el arancel Fonasa</label><select id="v-esp"><option value="">— Elegir especialidad —</option></select></div>
           <div class="field"><label for="v-cod">Código Fonasa de la consulta</label><input id="v-cod" autocomplete="off" inputmode="numeric" placeholder="0101xxx"></div>
           <div class="field"><label for="v-niv">Nivel Fonasa del médico</label><select id="v-niv"><option value="0">Sin convenio Fonasa</option><option value="1">Nivel 1</option><option value="2">Nivel 2</option><option value="3">Nivel 3</option></select></div>
           <div class="field"><label for="v-part">Precio particular</label><input id="v-part" inputmode="numeric" autocomplete="off" placeholder="$0"></div>
@@ -205,25 +205,35 @@ let CONSULTAS=[];
 fetch("/fonasa-consultas-2026.json").then(r=>r.json()).then(j=>{
   CONSULTAS=j.consultas||[];
   const tit=t=>t.toLowerCase().replace(/(^|[\s(])\p{L}/gu,x=>x.toUpperCase()).replace(/ (Y|De|En|La|Del) /g,x=>x.toLowerCase());
-  for(const c of CONSULTAS){const o=document.createElement("option");o.value=c.codigo;o.textContent=`${tit(c.especialidad)} · ${c.codigo}`;$("#v-esp").appendChild(o)}
-  $("#v-esp").value=CONSULTAS.some(c=>c.codigo===$("#v-cod").value)?$("#v-cod").value:"";
+  for(const c of CONSULTAS){const o=document.createElement("option");o.value=c.codigo;o.textContent=tit(c.especialidad);$("#v-esp").appendChild(o)}
+  {const o=document.createElement("option");o.value="otra";o.textContent="Otra especialidad (escribirla)";$("#v-esp").appendChild(o)}
+  sincEsp();
 }).catch(()=>{});
 const consultaDe=cod=>CONSULTAS.find(c=>c.codigo===cod);
+// Lista de especialidad según lo guardado: por su código Fonasa, por el nombre, o «Otra» con el texto escrito
+function sincEsp(){
+  const cod=$("#v-cod").value.trim(), txt=$("#p-esp").value.trim();
+  const porNombre=[...$("#v-esp").options].find(o=>o.value&&o.value!=="otra"&&o.textContent.toLowerCase()===txt.toLowerCase());
+  $("#v-esp").value=consultaDe(cod)?cod:porNombre?porNombre.value:txt?"otra":"";
+  $("#p-esp").hidden=$("#v-esp").value!=="otra";
+}
 // Llena código, valor total y bonificación según la especialidad y el nivel elegidos
 function aplicarArancel(){
   const c=consultaDe($("#v-esp").value), niv=$("#v-niv").value;
   if(!c) return;
   $("#v-cod").value=c.codigo;
-  // La especialidad escrita se completa sola (si estaba vacía o era la que se puso sola antes)
-  const nombreEsp=$("#v-esp").selectedOptions[0].textContent.split(" · ")[0], actual=$("#p-esp").value.trim();
-  if(!actual||CONSULTAS.some(x=>actual===$("#v-esp").querySelector(`option[value="${x.codigo}"]`)?.textContent.split(" · ")[0])) $("#p-esp").value=nombreEsp;
+  $("#p-esp").value=$("#v-esp").selectedOptions[0].textContent;   // la especialidad que se guarda
   const v=c.niveles[niv];
   if(v){$("#v-tot").value=$$p(v[0]);$("#v-bon").value=$$p(v[1])}
   pintarValores();
 }
-$("#v-esp").addEventListener("change",aplicarArancel);
+$("#v-esp").addEventListener("change",()=>{
+  const otra=$("#v-esp").value==="otra"; $("#p-esp").hidden=!otra;
+  if(otra){$("#p-esp").value="";$("#p-esp").focus();return}
+  if(!$("#v-esp").value){$("#p-esp").value="";return}
+  aplicarArancel();
+});
 $("#v-niv").addEventListener("change",aplicarArancel);
-$("#v-cod").addEventListener("input",()=>{$("#v-esp").value=consultaDe($("#v-cod").value.trim())?$("#v-cod").value.trim():""});
 function pintarValores(){
   const niv=Number($("#v-niv").value);
   $$(".fon").forEach(f=>f.hidden=!niv);
@@ -237,7 +247,7 @@ function ponerValores(p){
   $("#v-tot").value=p?.fonasa_total?$$p(p.fonasa_total):""; $("#v-bon").value=p?.fonasa_bonif?$$p(p.fonasa_bonif):"";
   $("#v-part").value=p?.particular?$$p(p.particular):"";
   const cv=p?.control_valor??-1; $("#v-ctl").value=cv<0?"no":cv===0?"gratis":"pagado"; $("#v-ctlv").value=cv>0?$$p(cv):"";
-  $("#v-esp").value=consultaDe($("#v-cod").value)?$("#v-cod").value:"";
+  sincEsp();
   pintarValores();
 }
 function llenarUsuarios(sel){
