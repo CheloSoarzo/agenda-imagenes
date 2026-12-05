@@ -1,7 +1,14 @@
 // Datos de ejemplo para la DEMO (DEMO_DATOS=true). Solo se cargan si la base no tiene profesionales.
 // Pacientes y médicos ficticios; las citas quedan en torno al día de hoy para que la demo siempre tenga movimiento.
 module.exports = function cargarDemo(db, { ahoraCaja, hoyCaja }) {
-  if (db.prepare("SELECT COUNT(*) AS n FROM profesionales").get().n > 0) return;
+  if (db.prepare("SELECT COUNT(*) AS n FROM profesionales").get().n > 0) {
+    // Demo ya cargada antes de existir los valores por médico: se les ponen los del arancel MLE 2026 (una sola vez)
+    const val = db.prepare(`UPDATE profesionales SET consulta_codigo=?, fonasa_nivel=?, fonasa_total=?, fonasa_bonif=?, particular=?, control_valor=?
+      WHERE rut=? AND consulta_codigo='' AND fonasa_nivel=0 AND particular=0`);
+    val.run("0101001", 2, 12930, 7250, 25000, 0, "123456785");
+    val.run("0101307", 3, 19220, 11530, 35000, 15000, "987654325");
+    return;
+  }
   const clave = process.env.ADMIN_CLAVE || "demo12345";
   const hoy = hoyCaja();
   const dia = (n) => { const d = new Date(hoy + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
@@ -15,6 +22,10 @@ module.exports = function cargarDemo(db, { ahoraCaja, hoyCaja }) {
     const prof = db.prepare("INSERT INTO profesionales (nombre, rut, especialidad, registro, titulo, duracion, usuario_id) VALUES (?,?,?,?,?,?,?)");
     const pSoto = Number(prof.run("Ana Soto Rojas", "123456785", "Medicina general", "654321", "Dra.", 20, uSoto).lastInsertRowid);
     const pMora = Number(prof.run("Luis Mora Díaz", "987654325", "Medicina interna", "112233", "Dr.", 30, uMora).lastInsertRowid);
+    // Valores de la consulta de cada médico (arancel MLE 2026: medicina general nivel 2 y medicina interna nivel 3)
+    const val = db.prepare(`UPDATE profesionales SET consulta_codigo=?, fonasa_nivel=?, fonasa_total=?, fonasa_bonif=?, particular=?, control_valor=? WHERE id=?`);
+    val.run("0101001", 2, 12930, 7250, 25000, 0, pSoto);
+    val.run("0101307", 3, 19220, 11530, 35000, 15000, pMora);
     // Horarios de atención: Dra. Soto lunes a sábado en la mañana; Dr. Mora lunes a viernes mañana y tarde,
     // con vacaciones el mes que viene (para mostrar los bloqueos)
     try {

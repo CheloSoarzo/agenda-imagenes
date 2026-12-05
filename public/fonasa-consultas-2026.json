@@ -1,0 +1,888 @@
+{
+"fuente": "Libro Arancel MLE 2026 de Fonasa (Res. Exenta N° 347/2026), grupo 01 01",
+"valores": "[valor total, bonificación Fonasa] por nivel",
+"consultas": [
+{
+"codigo": "0101001",
+"especialidad": "MEDICINA GENERAL",
+"niveles": {
+"1": [
+12080,
+7250
+],
+"2": [
+12930,
+7250
+],
+"3": [
+15130,
+7250
+]
+}
+},
+{
+"codigo": "0101201",
+"especialidad": "DERMATOLOGÍA",
+"niveles": {
+"1": [
+17070,
+10240
+],
+"2": [
+22190,
+10240
+],
+"3": [
+27310,
+10240
+]
+}
+},
+{
+"codigo": "0101202",
+"especialidad": "GERIATRÍA",
+"niveles": {
+"1": [
+17070,
+10240
+],
+"2": [
+22190,
+10240
+],
+"3": [
+27310,
+10240
+]
+}
+},
+{
+"codigo": "0101203",
+"especialidad": "NEUROCIRUGÍA",
+"niveles": {
+"1": [
+17070,
+10240
+],
+"2": [
+22190,
+10240
+],
+"3": [
+27310,
+10240
+]
+}
+},
+{
+"codigo": "0101204",
+"especialidad": "OFTALMOLOGÍA",
+"niveles": {
+"1": [
+17070,
+10240
+],
+"2": [
+22190,
+10240
+],
+"3": [
+27310,
+10240
+]
+}
+},
+{
+"codigo": "0101205",
+"especialidad": "OTORRINOLARINGOLOGÍA",
+"niveles": {
+"1": [
+17070,
+10240
+],
+"2": [
+22190,
+10240
+],
+"3": [
+27310,
+10240
+]
+}
+},
+{
+"codigo": "0101206",
+"especialidad": "REUMATOLOGÍA",
+"niveles": {
+"1": [
+17070,
+10240
+],
+"2": [
+22190,
+10240
+],
+"3": [
+27310,
+10240
+]
+}
+},
+{
+"codigo": "0101207",
+"especialidad": "ENDOCRINOLOGÍA ADULTO",
+"niveles": {
+"1": [
+17070,
+10240
+],
+"2": [
+22190,
+10240
+],
+"3": [
+27310,
+10240
+]
+}
+},
+{
+"codigo": "0101208",
+"especialidad": "ENDOCRINOLOGÍA PEDIÁTRICA",
+"niveles": {
+"1": [
+17070,
+10240
+],
+"2": [
+22190,
+10240
+],
+"3": [
+27310,
+10240
+]
+}
+},
+{
+"codigo": "0101209",
+"especialidad": "NEUROLOGÍA ADULTOS",
+"niveles": {
+"1": [
+17070,
+10240
+],
+"2": [
+22190,
+10240
+],
+"3": [
+27310,
+10240
+]
+}
+},
+{
+"codigo": "0101210",
+"especialidad": "NEUROLOGÍA PEDIÁTRICA",
+"niveles": {
+"1": [
+17070,
+10240
+],
+"2": [
+22190,
+10240
+],
+"3": [
+27310,
+10240
+]
+}
+},
+{
+"codigo": "0101211",
+"especialidad": "ONCOLOGÍA MÉDICA",
+"niveles": {
+"1": [
+17070,
+10240
+],
+"2": [
+22190,
+10240
+],
+"3": [
+27310,
+10240
+]
+}
+},
+{
+"codigo": "0101212",
+"especialidad": "PSIQUIATRÍA ADULTOS (1RA CONSULTA)",
+"niveles": {
+"1": [
+29180,
+17510
+],
+"2": [
+37930,
+17510
+],
+"3": [
+46690,
+17510
+]
+}
+},
+{
+"codigo": "0101213",
+"especialidad": "PSIQUIATRÍA PEDIÁTRICA Y DE LA ADOLESCENCIA (1RA CONSULTA)",
+"niveles": {
+"1": [
+29180,
+17510
+],
+"2": [
+37930,
+17510
+],
+"3": [
+46690,
+17510
+]
+}
+},
+{
+"codigo": "0101300",
+"especialidad": "OTRAS ESPECIALIDADES",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101301",
+"especialidad": "CARDIOLOGÍA",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101302",
+"especialidad": "HEMATOLOGÍA",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101303",
+"especialidad": "INFECTOLOGÍA",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101304",
+"especialidad": "INMUNOLOGÍA",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101305",
+"especialidad": "MEDICINA FAMILIAR",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101306",
+"especialidad": "MEDICINA FÍSICA Y REHABILITACIÓN",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101307",
+"especialidad": "MEDICINA INTERNA",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101308",
+"especialidad": "OBSTETRICIA Y GINECOLOGÍA",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101309",
+"especialidad": "PEDIATRÍA",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101310",
+"especialidad": "TRAUMATOLOGÍA Y ORTOPEDIA",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101311",
+"especialidad": "UROLOGÍA",
+"niveles": {
+"1": [
+17070,
+10240
+],
+"2": [
+22190,
+10240
+],
+"3": [
+27310,
+10240
+]
+}
+},
+{
+"codigo": "0101312",
+"especialidad": "CIRUGÍA GENERAL",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101313",
+"especialidad": "CIRUGÍA DE CABEZA, CUELLO Y MAXILOFACIAL",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101314",
+"especialidad": "CIRUGÍA CARDIOVASCULAR",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101315",
+"especialidad": "CIRUGÍA DE TÓRAX",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101316",
+"especialidad": "CIRUGÍA PLÁSTICA Y REPARADORA",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101317",
+"especialidad": "CIRUGÍA PEDIÁTRICA",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101318",
+"especialidad": "CIRUGÍA VASCULAR PERIFÉRICA",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101319",
+"especialidad": "COLOPROCTOLOGÍA",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101320",
+"especialidad": "DIABETOLOGÍA",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101321",
+"especialidad": "ENFERMEDADES RESPIRATORIAS ADULTO",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101322",
+"especialidad": "ENFERMEDADES RESPIRATORIAS PEDIÁTRICAS",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101323",
+"especialidad": "GASTROENTEROLOGÍA ADULTO",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101324",
+"especialidad": "GASTROENTEROLOGÍA PEDIÁTRICO",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101325",
+"especialidad": "GENÉTICA CLÍNICA",
+"niveles": {
+"1": [
+17070,
+10240
+],
+"2": [
+22190,
+10240
+],
+"3": [
+27310,
+10240
+]
+}
+},
+{
+"codigo": "0101326",
+"especialidad": "NEFROLOGÍA ADULTO",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101327",
+"especialidad": "NEFROLOGÍA PEDIÁTRICO",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101328",
+"especialidad": "NEONATOLOGÍA",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101329",
+"especialidad": "ANESTESIOLOGÍA",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101330",
+"especialidad": "MEDICINA DE URGENCIA",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101331",
+"especialidad": "RADIOTERAPIA ONCOLÓGICA",
+"niveles": {
+"1": [
+17070,
+10240
+],
+"2": [
+22190,
+10240
+],
+"3": [
+27310,
+10240
+]
+}
+},
+{
+"codigo": "0101332",
+"especialidad": "GINECOLOGÍA PEDIÁTRICA Y DE LA ADOLESCENCIA",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101333",
+"especialidad": "MEDICINA MATERNO FETAL",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+},
+{
+"codigo": "0101334",
+"especialidad": "MEDICINA NUCLEAR",
+"niveles": {
+"1": [
+19220,
+11530
+],
+"2": [
+19220,
+11530
+],
+"3": [
+19220,
+11530
+]
+}
+}
+]
+}

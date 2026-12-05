@@ -133,7 +133,7 @@ module.exports = function turnos(db, h) {
   // Lo que ve la pantalla de llamado: el último llamado grande y los anteriores
   function estadoPantalla() {
     const cfg = config();
-    const filas = db.prepare(`SELECT * FROM turnos WHERE fecha = ? AND llamado_en != '' ORDER BY llamado_en DESC, id DESC LIMIT 7`).all(hoyCaja());
+    const filas = db.prepare(`SELECT * FROM turnos WHERE fecha = ? AND llamado_en != '' ORDER BY llamado_en DESC, id DESC LIMIT 9`).all(hoyCaja());
     const fuera = (t) => ({ id: t.id, codigo: codigo(t), nombre: cfg.mostrar_nombre ? t.nombre_corto : "", puesto: t.puesto,
       llamadas: t.llamadas, llamado_en: t.llamado_en, clave_sonido: `${t.id}:${t.llamadas}` });
     const espera = db.prepare("SELECT COUNT(*) AS n FROM turnos WHERE fecha = ? AND estado = 'espera'").get(hoyCaja()).n;
@@ -142,7 +142,7 @@ module.exports = function turnos(db, h) {
     const vigente = filas[0] && seg(filas[0].llamado_en) < 60
       && !(filas[0].estado === "atendido" && filas[0].cerrado_en);
     const actual = vigente ? filas[0] : null;
-    return { centro: CENTRO, logo: LOGO, actual: actual ? fuera(actual) : null, anteriores: (actual ? filas.slice(1) : filas.slice(0, 6)).map(fuera),
+    return { centro: CENTRO, logo: LOGO, actual: actual ? fuera(actual) : null, anteriores: (actual ? filas.slice(1) : filas.slice(0, 8)).map(fuera),
       en_espera: espera, voz: cfg.voz,
       videos: cfg.videos ? listaVideos().map((v) => v.nombre) : [], video_sonido: cfg.video_sonido };
   }

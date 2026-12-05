@@ -180,7 +180,7 @@ function validarCita(b) {
   lineas = lineas.map((l) => {
     const cant = Math.min(20, Math.max(1, Math.round(Number(l?.cantidad)) || 1));
     const x = precioLinea({ codigo: txt(l?.codigo, 20), nombre: txt(l?.nombre ?? l?.examen, 160),
-      valor: entero(l?.valor_unit ?? l?.valor), bonificacion: entero(l?.bonif_unit ?? l?.bonificacion) }, c.prevision);
+      valor: entero(l?.valor_unit ?? l?.valor), bonificacion: entero(l?.bonif_unit ?? l?.bonificacion) }, c.prevision, c.equipo);
     return { ...x, cantidad: cant, valor_unit: x.valor, bonif_unit: x.bonificacion,
       valor: x.valor * cant, bonificacion: x.bonificacion * cant, copago: x.copago * cant };
   }).filter((l) => l.codigo || l.nombre || l.valor);
@@ -200,7 +200,19 @@ const entero = (v) => (typeof v === "number" ? Math.max(0, Math.round(v)) : Numb
 
 // Valores de cada examen: con Fonasa se usan siempre los del arancel nivel 2;
 // en las demás previsiones se respeta lo ingresado (por defecto el precio particular).
-function precioLinea(l, prevision) {
+function precioLinea(l, prevision, agenda) {
+  // Consulta o control de un médico: valores propios del profesional (su nivel Fonasa y su precio particular)
+  const ap = l.codigo && clin.esConsulta(agenda) ? clin.arancelDe(agenda).find((x) => x.codigo === l.codigo) : null;
+  if (ap) {
+    if (!l.nombre) l.nombre = ap.nombre;
+    if (ap.tipo === "control") { l.valor = ap.particular; l.bonificacion = 0; }
+    else if (prevision === "Fonasa" && ap.nivel) { l.valor = ap.fonasa_total; l.bonificacion = ap.fonasa_bonif; }
+    else if (prevision === "Fonasa" || prevision === "Particular") { l.valor = ap.particular || ap.fonasa_total; l.bonificacion = 0; }
+    else if (!l.valor) l.valor = ap.particular || ap.fonasa_total;
+    if (l.bonificacion > l.valor) fallo(400, `La bonificación no puede ser mayor que el valor en ${l.nombre}.`);
+    l.copago = l.valor - l.bonificacion;
+    return l;
+  }
   const a = l.codigo ? db.prepare("SELECT * FROM aranceles WHERE codigo = ?").get(l.codigo) : null;
   if (a && !l.nombre) l.nombre = a.nombre;
   if (prevision === "Fonasa" && a) {
@@ -966,7 +978,7 @@ const rutas = [
 // ---------- archivos ----------
 const TIPOS = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
-  ".ico": "image/x-icon", ".webmanifest": "application/manifest+json" };
+  ".ico": "image/x-icon", ".webmanifest": "application/manifest+json", ".json": "application/json; charset=utf-8" };
 function enviarArchivo(res, archivo) {
   const ruta = path.join(PUBLIC, archivo);
   if (!ruta.startsWith(PUBLIC + path.sep)) { res.writeHead(404); return res.end(); }

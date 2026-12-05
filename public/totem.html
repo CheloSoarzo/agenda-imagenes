@@ -7,33 +7,42 @@
 <style>
 /* Tótem de llegada: pantalla táctil vertical u horizontal, letras grandes, pensado también para adultos mayores */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:#0f1a2b;color:#fff;font-family:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;user-select:none;-webkit-user-select:none;overflow:hidden}
+html,body{margin:0;height:100%;background:linear-gradient(135deg,#1438b4,#2350e6);color:#fff;font-family:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;user-select:none;-webkit-user-select:none;overflow:hidden}
 .p{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4vmin;gap:3.2vmin;text-align:center}
 .p[hidden]{display:none}
-.logo{max-height:12vmin;max-width:50vw;background:#fff;border-radius:2vmin;padding:1.4vmin 2.4vmin}
+.logo{max-height:12vmin;max-width:50vw;background:rgba(255,255,255,.92);border-radius:2vmin;padding:1.4vmin 2.4vmin;box-shadow:0 .6vmin 2vmin rgba(0,0,20,.3)}
 h1{font-size:6vmin;margin:0;font-weight:800;letter-spacing:-.02em}
-.sub{font-size:3.2vmin;color:#a9b6cc;margin:0}
+.sub{font-size:3.2vmin;color:#c9d6ff;margin:0}
 .op{display:grid;gap:3vmin;width:min(92vw,1100px)}
 @media (orientation:landscape){.op{grid-template-columns:1fr 1fr}}
-.big{border:0;border-radius:3vmin;padding:5vmin 3vmin;font:inherit;font-weight:800;font-size:5vmin;color:#fff;cursor:pointer;line-height:1.15;box-shadow:0 1vmin 0 rgba(0,0,0,.25)}
+.big{border:.5vmin solid transparent;border-radius:3vmin;padding:5vmin 3vmin;font:inherit;font-weight:800;font-size:5vmin;color:#fff;cursor:pointer;line-height:1.15;box-shadow:0 1vmin 0 rgba(0,0,30,.35)}
 .big small{display:block;font-size:2.8vmin;font-weight:600;opacity:.85;margin-top:1.4vmin}
 .big:active{transform:translateY(.6vmin);box-shadow:0 .4vmin 0 rgba(0,0,0,.25)}
-.b1{background:#7a3fc4}.b2{background:#1f6fb2}
-.rut{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:8vmin;font-weight:700;letter-spacing:.04em;background:#fff;color:#0f1a2b;border-radius:2.4vmin;padding:2vmin 4vmin;min-width:min(80vw,720px);min-height:12vmin;display:flex;align-items:center;justify-content:center}
-.rut.vacio{color:#9aa6b8;font-size:4.4vmin;font-family:inherit;font-weight:600}
-.err{color:#ffb4a8;font-size:3.2vmin;min-height:4vmin;font-weight:700}
+.b1{background:#ffad3b;color:#1a1f4d}.b2{background:#1a2c8c;border-color:rgba(255,255,255,.35)}
+.rut{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:8vmin;font-weight:700;letter-spacing:.04em;background:#fff;color:#0d1a55;border-radius:2.4vmin;padding:2vmin 4vmin;border:.5vmin solid #ffad3b;min-width:min(80vw,720px);min-height:12vmin;display:flex;align-items:center;justify-content:center}
+.rut.vacio{color:#8d98c4;font-size:4.4vmin;font-family:inherit;font-weight:600}
+.err{color:#ffd0c8;font-size:3.2vmin;min-height:4vmin;font-weight:700}
 .tec{display:grid;grid-template-columns:repeat(3,1fr);gap:2vmin;width:min(80vw,720px)}
-.tec button{border:0;border-radius:2.4vmin;background:#24344f;color:#fff;font:inherit;font-weight:800;font-size:6vmin;padding:2.4vmin 0;cursor:pointer}
-.tec button:active{background:#33486b}
-.tec .k{background:#2f3f5c}
+.tec button{border:.3vmin solid rgba(255,255,255,.5);border-radius:2.4vmin;background:rgba(255,255,255,.78);color:#0d1a55;font:inherit;font-weight:800;font-size:6vmin;padding:2.4vmin 0;cursor:pointer}
+.tec button:active{background:#fff}
+.tec .k{background:rgba(255,255,255,.6)}
 .acc{display:flex;gap:2.4vmin;width:min(80vw,720px)}
 .acc button{flex:1;border:0;border-radius:2.4vmin;font:inherit;font-weight:800;font-size:4vmin;padding:2.6vmin;cursor:pointer}
-.volver{background:#3a4660;color:#fff}.seguir{background:#2fa85a;color:#fff}.seguir:disabled{opacity:.4}
-.num{font-size:22vmin;font-weight:800;line-height:1;letter-spacing:-.02em;font-family:"JetBrains Mono",ui-monospace,Menlo,monospace}
-.msg{font-size:3.6vmin;max-width:min(90vw,1000px);line-height:1.35;color:#dbe3f0}
-.aviso{font-size:3vmin;color:#ffd27a;font-weight:700}
-.pie{position:absolute;bottom:2vmin;left:0;right:0;text-align:center;font-size:1.8vmin;color:#5d6c86}
-.bloq{font-size:3.4vmin;color:#ffb4a8;max-width:80vw}
+.volver{background:#0f1d66;color:#fff}.seguir{background:#ffad3b;color:#1a1f4d}.seguir:disabled{opacity:.4}
+.num{font-size:22vmin;font-weight:800;line-height:1;letter-spacing:.01em;font-family:"Roboto Condensed","Arial Narrow",system-ui,sans-serif;color:#ffad3b;background:#1a2c8c;border:.6vmin solid #ffad3b;border-radius:4vmin;padding:3vmin 7vmin;box-shadow:0 1vmin 3vmin rgba(0,0,20,.35)}
+.msg{font-size:3.6vmin;max-width:min(90vw,1000px);line-height:1.35;color:#eef2ff}
+.aviso{font-size:3vmin;color:#ffd58a;font-weight:700}
+.pie{position:absolute;bottom:2vmin;left:0;right:0;text-align:center;font-size:1.8vmin;color:rgba(255,255,255,.55)}
+.bloq{font-size:3.4vmin;color:#ffd0c8;max-width:80vw}
+/* pantalla del RUT más compacta para que quepa en tablets horizontales */
+#p-rut{gap:1.8vmin;padding:2.4vmin 4vmin}
+#p-rut h1{font-size:5.2vmin}
+#p-rut .rut{font-size:7vmin;min-height:10vmin;padding:1.4vmin 4vmin}
+#p-rut .err{min-height:3.4vmin}
+#p-rut .tec{gap:1.6vmin}
+#p-rut .tec button{padding:1.7vmin 0;font-size:5.4vmin}
+#p-rut .acc button{padding:2vmin;font-size:3.8vmin}
+body:has(#p-rut:not([hidden])) .pie{display:none}
 /* ticket impreso (impresora térmica de 58 u 80 mm) */
 #ticket{display:none}
 @media print{
@@ -110,13 +119,13 @@ async function pedir(body){
     const j=await r.json().catch(()=>({}));
     if(!r.ok){ocupado=false;if(r.status===403)return bloquear(j.error);$("#err").textContent=j.error||"No se pudo obtener el número.";return}
     $("#n-hola").textContent=j.nombre?`Hola ${j.nombre}, su número es`:"Su número es";
-    $("#n-num").textContent=j.codigo; $("#n-msg").textContent=j.mensaje||"";
+    $("#n-num").textContent=j.codigo.replace("-",""); $("#n-msg").textContent=j.mensaje||"";
     $("#n-aviso").hidden=!j.sin_cita&&!j.repetido; $("#n-aviso").textContent=j.repetido?"Ya tenía un número asignado":"Diríjase a recepción cuando lo llamen";
     $("#n-ticket").hidden=!CFG.imprimir||j.repetido;
     ver("p-num"); inactividad(12);
     if(CFG.imprimir&&!j.repetido){
       $("#t-centro").textContent=CFG.centro||""; $("#t-tipo").textContent=body.tipo==="cita"?"Con hora":"Atención general";
-      $("#t-num").textContent=j.codigo; $("#t-msg").textContent=j.mensaje||"";
+      $("#t-num").textContent=j.codigo.replace("-",""); $("#t-msg").textContent=j.mensaje||"";
       $("#t-fecha").textContent=(j.fecha||"").slice(0,10).split("-").reverse().join("/")+" "+(j.fecha||"").slice(11,16);
       setTimeout(()=>window.print(),150);
     }

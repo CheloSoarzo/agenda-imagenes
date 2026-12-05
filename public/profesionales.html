@@ -45,6 +45,12 @@ tr.off td{opacity:.55}
 .blq{display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line-soft);font-size:14px}
 .aviso-fuera{margin-top:14px;border:1px solid var(--bad);border-radius:10px;padding:10px 12px;font-size:13px}
 .aviso-fuera b{color:var(--bad)}
+fieldset.val{border:1px solid var(--line);border-radius:10px;padding:10px 12px 12px;margin:14px 0 0}
+fieldset.val legend{font-weight:800;font-size:14px;padding:0 6px}
+.cop{font-weight:800;font-size:16px;padding-top:6px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.tot td{font-weight:800;border-top:2px solid var(--line)}
+.barra input.fch{width:120px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 8px;font:inherit}
 </style>
 </head>
 <body>
@@ -59,7 +65,7 @@ tr.off td{opacity:.55}
   <div class="toolbar mod"><span></span>
     <div class="userbar"><span>Sesión: <b id="me">—</b></span><a class="linkbtn" href="/">← Volver a la agenda</a></div>
   </div>
-  <nav class="tabs"><button data-t="prof" aria-selected="true">Profesionales</button><button data-t="aud">Auditoría de fichas</button></nav>
+  <nav class="tabs"><button data-t="prof" aria-selected="true">Profesionales</button><button data-t="liq">Liquidación por médico</button><button data-t="aud">Auditoría de fichas</button></nav>
 
   <section data-p="prof">
     <div class="card">
@@ -78,6 +84,21 @@ tr.off td{opacity:.55}
         <div class="field"><label for="p-usr">Usuario que entra a la ficha</label><select id="p-usr"></select></div>
         <div class="field"><label for="p-act">Estado</label><select id="p-act"><option value="1">Activo</option><option value="0">Inactivo (sin agenda)</option></select></div>
       </div>
+      <fieldset class="val">
+        <legend>Valores de la consulta</legend>
+        <p class="meta" style="margin:0 0 10px">Elige la <b>especialidad</b> y el <b>nivel Fonasa en que está inscrito el médico</b> (no el del centro): el código, el valor total y la bonificación se llenan solos con el arancel MLE 2026. Si el médico tiene valores distintos, puedes cambiarlos a mano.</p>
+        <div class="g3">
+          <div class="field" style="grid-column:1/-1"><label for="v-esp">Especialidad según el arancel Fonasa</label><select id="v-esp"><option value="">— Elegir especialidad —</option></select></div>
+          <div class="field"><label for="v-cod">Código Fonasa de la consulta</label><input id="v-cod" autocomplete="off" inputmode="numeric" placeholder="0101xxx"></div>
+          <div class="field"><label for="v-niv">Nivel Fonasa del médico</label><select id="v-niv"><option value="0">Sin convenio Fonasa</option><option value="1">Nivel 1</option><option value="2">Nivel 2</option><option value="3">Nivel 3</option></select></div>
+          <div class="field"><label for="v-part">Precio particular</label><input id="v-part" inputmode="numeric" autocomplete="off" placeholder="$0"></div>
+          <div class="field fon"><label for="v-tot">Valor total Fonasa</label><input id="v-tot" inputmode="numeric" autocomplete="off" placeholder="$0"></div>
+          <div class="field fon"><label for="v-bon">Bonificación Fonasa</label><input id="v-bon" inputmode="numeric" autocomplete="off" placeholder="$0"></div>
+          <div class="field fon"><label>Copago del paciente Fonasa</label><div class="cop" id="v-cop">$0</div></div>
+          <div class="field"><label for="v-ctl">Control</label><select id="v-ctl"><option value="no">No ofrece control aparte</option><option value="gratis">Control sin costo</option><option value="pagado">Control con precio</option></select></div>
+          <div class="field" id="v-ctlv-f" hidden><label for="v-ctlv">Precio del control</label><input id="v-ctlv" inputmode="numeric" autocomplete="off" placeholder="$0"></div>
+        </div>
+      </fieldset>
       <details style="margin-top:12px"><summary class="linkbtn" style="display:inline-block">Crear un usuario nuevo para este médico</summary>
         <div class="nuevo-u" style="margin-top:8px">
           <div class="field"><label for="n-usr">Usuario</label><input id="n-usr" autocomplete="off" autocapitalize="none" placeholder="drperez"></div>
@@ -115,6 +136,17 @@ tr.off td{opacity:.55}
 
   </section>
 
+  <section data-p="liq" hidden>
+    <div class="card">
+      <form class="barra" id="liq-f">
+        <label>Desde <input class="fch" id="liq-d" inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10"></label><label>Hasta <input class="fch" id="liq-h" inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10"></label>
+        <button class="btn">Ver</button><span class="spacer"></span><button type="button" class="btn" id="liq-csv">Descargar planilla</button>
+      </form>
+      <p class="meta">Consultas del período por médico y lo que entró: <b>bonificación</b> (lo que paga Fonasa o la isapre por los bonos) y <b>recaudado</b> (copago cobrado en caja, ya con descuentos). Pagos anulados no cuentan.</p>
+      <div id="liq" style="overflow-x:auto"></div>
+    </div>
+  </section>
+
   <section data-p="aud" hidden>
     <div class="card">
       <form class="barra" id="aud-f"><input id="aud-rut" placeholder="Filtrar por RUT del paciente" style="border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:7px 9px"><button class="btn">Buscar</button><span class="spacer"></span><span class="meta">Cada vez que un médico abre, escribe o imprime algo de una ficha queda registrado aquí.</span></form>
@@ -136,7 +168,10 @@ async function api(url,opts={}){
   if(!r.ok) throw new Error(j.error||"Ocurrió un error en el servidor.");
   return j;
 }
-const td=t=>{const x=document.createElement("td");x.textContent=t??"";return x};
+const td=(t,cls)=>{const x=document.createElement("td");x.textContent=t??"";if(cls)x.className=cls;return x};
+const $$p=n=>"$"+Math.round(n||0).toLocaleString("es-CL");
+const pesos=v=>Number(String(v||"").replace(/\D/g,""))||0;
+const NIV=["Sin convenio","Nivel 1","Nivel 2","Nivel 3"];
 let PROFS=[], USUARIOS=[], editId=null;
 
 async function cargar(){
@@ -145,18 +180,65 @@ async function cargar(){
   if(!PROFS.length){box.innerHTML='<p class="meta">Aún no hay profesionales. Agrega el primero con el formulario de abajo.</p>';}
   else{
     const t=document.createElement("table"); t.className="t";
-    t.innerHTML="<thead><tr><th>Profesional</th><th>Especialidad</th><th>RUT · Registro</th><th>Consulta</th><th>Usuario</th><th></th></tr></thead>";
+    t.innerHTML="<thead><tr><th>Profesional</th><th>Especialidad</th><th>RUT · Registro</th><th>Consulta</th><th>Valores</th><th>Usuario</th><th></th></tr></thead>";
     const tb=document.createElement("tbody");
     for(const p of PROFS){
       const tr=document.createElement("tr"); if(!p.activo) tr.className="off";
       tr.append(td(`${p.titulo} ${p.nombre}`.trim()+(p.activo?"":" (inactivo)")),td(p.especialidad),td([p.rut&&rutTxt(p.rut),p.registro&&"Reg. "+p.registro].filter(Boolean).join(" · ")),
-        td(p.duracion+" min"),td(p.usuario?p.usuario:"— sin usuario —"));
+        td(p.duracion+" min"),td(resumenValores(p)),td(p.usuario?p.usuario:"— sin usuario —"));
       const a=document.createElement("td"); const b=document.createElement("button"); b.type="button"; b.className="linkbtn"; b.textContent="Editar";
       b.addEventListener("click",()=>editar(p)); a.append(b); tr.append(a); tb.append(tr);
     }
     t.append(tb); box.append(t);
   }
   llenarUsuarios();
+}
+function resumenValores(p){
+  const x=[];
+  if(p.fonasa_nivel) x.push(`Fonasa N${p.fonasa_nivel} ${$$p(p.fonasa_total)} (copago ${$$p(p.fonasa_total-p.fonasa_bonif)})`);
+  if(p.particular) x.push("Particular "+$$p(p.particular));
+  if(p.control_valor===0) x.push("Control sin costo"); else if(p.control_valor>0) x.push("Control "+$$p(p.control_valor));
+  return x.join(" · ")||"— sin valores —";
+}
+// Consultas del arancel Fonasa MLE (código, especialidad y [valor total, bonificación] por nivel)
+let CONSULTAS=[];
+fetch("/fonasa-consultas-2026.json").then(r=>r.json()).then(j=>{
+  CONSULTAS=j.consultas||[];
+  const tit=t=>t.toLowerCase().replace(/(^|[\s(])\p{L}/gu,x=>x.toUpperCase()).replace(/ (Y|De|En|La|Del) /g,x=>x.toLowerCase());
+  for(const c of CONSULTAS){const o=document.createElement("option");o.value=c.codigo;o.textContent=`${tit(c.especialidad)} · ${c.codigo}`;$("#v-esp").appendChild(o)}
+  $("#v-esp").value=CONSULTAS.some(c=>c.codigo===$("#v-cod").value)?$("#v-cod").value:"";
+}).catch(()=>{});
+const consultaDe=cod=>CONSULTAS.find(c=>c.codigo===cod);
+// Llena código, valor total y bonificación según la especialidad y el nivel elegidos
+function aplicarArancel(){
+  const c=consultaDe($("#v-esp").value), niv=$("#v-niv").value;
+  if(!c) return;
+  $("#v-cod").value=c.codigo;
+  // La especialidad escrita se completa sola (si estaba vacía o era la que se puso sola antes)
+  const nombreEsp=$("#v-esp").selectedOptions[0].textContent.split(" · ")[0], actual=$("#p-esp").value.trim();
+  if(!actual||CONSULTAS.some(x=>actual===$("#v-esp").querySelector(`option[value="${x.codigo}"]`)?.textContent.split(" · ")[0])) $("#p-esp").value=nombreEsp;
+  const v=c.niveles[niv];
+  if(v){$("#v-tot").value=$$p(v[0]);$("#v-bon").value=$$p(v[1])}
+  pintarValores();
+}
+$("#v-esp").addEventListener("change",aplicarArancel);
+$("#v-niv").addEventListener("change",aplicarArancel);
+$("#v-cod").addEventListener("input",()=>{$("#v-esp").value=consultaDe($("#v-cod").value.trim())?$("#v-cod").value.trim():""});
+function pintarValores(){
+  const niv=Number($("#v-niv").value);
+  $$(".fon").forEach(f=>f.hidden=!niv);
+  $("#v-cop").textContent=$$p(Math.max(0,pesos($("#v-tot").value)-pesos($("#v-bon").value)));
+  $("#v-ctlv-f").hidden=$("#v-ctl").value!=="pagado";
+}
+["v-niv","v-ctl"].forEach(id=>$("#"+id).addEventListener("change",pintarValores));
+["v-tot","v-bon","v-part","v-ctlv"].forEach(id=>{const e=$("#"+id);e.addEventListener("input",pintarValores);e.addEventListener("blur",()=>{if(e.value)e.value=$$p(pesos(e.value))})});
+function ponerValores(p){
+  $("#v-cod").value=p?.consulta_codigo||""; $("#v-niv").value=String(p?.fonasa_nivel||0);
+  $("#v-tot").value=p?.fonasa_total?$$p(p.fonasa_total):""; $("#v-bon").value=p?.fonasa_bonif?$$p(p.fonasa_bonif):"";
+  $("#v-part").value=p?.particular?$$p(p.particular):"";
+  const cv=p?.control_valor??-1; $("#v-ctl").value=cv<0?"no":cv===0?"gratis":"pagado"; $("#v-ctlv").value=cv>0?$$p(cv):"";
+  $("#v-esp").value=consultaDe($("#v-cod").value)?$("#v-cod").value:"";
+  pintarValores();
 }
 function llenarUsuarios(sel){
   const s=$("#p-usr"), actual=sel??s.value; s.innerHTML="";
@@ -169,13 +251,13 @@ function llenarUsuarios(sel){
 function limpiar(){
   editId=null; $("#f-titulo").textContent="Agregar profesional"; $("#guardar").textContent="Agregar"; $("#cancelar").hidden=true;
   for(const id of ["p-nombre","p-rut","p-esp","p-reg","n-usr","n-clave"]) $("#"+id).value="";
-  $("#p-titulo").value="Dr."; $("#p-dur").value="20"; $("#p-act").value="1"; $("#msg").textContent=""; llenarUsuarios("");
+  $("#p-titulo").value="Dr."; $("#p-dur").value="20"; $("#p-act").value="1"; $("#msg").textContent=""; llenarUsuarios(""); ponerValores(null);
   $("#hor-card").hidden=true; horProf=null; $("#eliminar-prof").hidden=true;
 }
 function editar(p){
   editId=p.id; $("#f-titulo").textContent="Editar "+p.nombre; $("#guardar").textContent="Guardar cambios"; $("#cancelar").hidden=false;
   $("#p-titulo").value=p.titulo; $("#p-nombre").value=p.nombre; $("#p-rut").value=p.rut?rutTxt(p.rut):""; $("#p-esp").value=p.especialidad; $("#p-reg").value=p.registro;
-  $("#p-dur").value=String(p.duracion); $("#p-act").value=p.activo?"1":"0"; llenarUsuarios(p.usuario_id||""); $("#msg").textContent="";
+  $("#p-dur").value=String(p.duracion); $("#p-act").value=p.activo?"1":"0"; llenarUsuarios(p.usuario_id||""); $("#msg").textContent=""; ponerValores(p);
   $("#form").scrollIntoView({behavior:"smooth"});
   $("#eliminar-prof").hidden=false;
   abrirHorario(p);
@@ -198,7 +280,10 @@ $("#n-crear").addEventListener("click",async()=>{
 $("#form").addEventListener("submit",async e=>{
   e.preventDefault();
   const body={titulo:$("#p-titulo").value,nombre:$("#p-nombre").value,rut:$("#p-rut").value,especialidad:$("#p-esp").value,registro:$("#p-reg").value,
-    duracion:Number($("#p-dur").value),activo:$("#p-act").value==="1",usuario_id:Number($("#p-usr").value)||null};
+    duracion:Number($("#p-dur").value),activo:$("#p-act").value==="1",usuario_id:Number($("#p-usr").value)||null,
+    consulta_codigo:$("#v-cod").value.trim(),fonasa_nivel:Number($("#v-niv").value),fonasa_total:pesos($("#v-tot").value),fonasa_bonif:pesos($("#v-bon").value),
+    particular:pesos($("#v-part").value),control_valor:$("#v-ctl").value==="no"?-1:$("#v-ctl").value==="gratis"?0:pesos($("#v-ctlv").value)};
+  if(body.control_valor===0&&$("#v-ctl").value==="pagado"){$("#msg").className="msg err";$("#msg").textContent="Ingresa el precio del control.";return}
   try{
     const nuevo=!editId;
     const r=editId?await api("/api/profesionales/"+editId,{method:"PUT",body}):await api("/api/profesionales",{method:"POST",body});
@@ -293,6 +378,51 @@ $("#blq-agregar").addEventListener("click",async()=>{
   catch(e){toast(e.message)}
 });
 
+/* liquidación por médico */
+const isoHoy=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Santiago"}).format(new Date());
+const aCL=iso=>iso.split("-").reverse().join("/");
+const aISO=t=>{const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(t).trim());return m?`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`:""};
+{const h=isoHoy(); $("#liq-d").value=aCL(h.slice(0,8)+"01"); $("#liq-h").value=aCL(h);}
+// Escribe la fecha con las barras a medida que se tipea (dd/mm/aaaa)
+$$("input.fch").forEach(i=>i.addEventListener("input",()=>{const d=i.value.replace(/\D/g,"").slice(0,8);i.value=[d.slice(0,2),d.slice(2,4),d.slice(4)].filter(Boolean).join("/")}));
+let LIQ=null;
+async function cargarLiq(){
+  const box=$("#liq"); box.innerHTML='<p class="meta">Cargando…</p>';
+  const d=aISO($("#liq-d").value), h=aISO($("#liq-h").value);
+  if(!d||!h){box.innerHTML='<p class="msg err">Escribe las fechas como dd/mm/aaaa.</p>';return}
+  try{LIQ=await api(`/api/profesionales/liquidacion?desde=${d}&hasta=${h}`)}catch(e){box.textContent=e.message;return}
+  box.innerHTML="";
+  if(!LIQ.filas.length){box.innerHTML='<p class="meta">Sin consultas en el período.</p>';return}
+  const t=document.createElement("table"); t.className="t";
+  t.innerHTML='<thead><tr><th>Médico</th><th class="n">Agendadas</th><th class="n">Atendidas</th><th class="n">Controles</th><th class="n">Ausentes</th><th class="n">Cobros</th><th class="n">Valor</th><th class="n">Bonificación</th><th class="n">Recaudado</th><th class="n">Descuentos</th><th class="n">Sin cobrar</th></tr></thead>';
+  const tb=document.createElement("tbody"), T={agendadas:0,atendidas:0,controles:0,ausentes:0,cobros:0,valor:0,bonificacion:0,recaudado:0,descuentos:0,sin_cobrar:0};
+  for(const f of LIQ.filas){
+    for(const k in T) T[k]+=f[k]||0;
+    const tr=document.createElement("tr");
+    const det=Object.entries(f.por_prevision).map(([k,g])=>`${k}: ${g.cobros} (${$$p(g.bonificacion+g.recaudado)})`).join(" · ");
+    const n=td(""); n.innerHTML=""; const b=document.createElement("b"); b.textContent=f.nombre; n.append(b);
+    const sm=document.createElement("div"); sm.className="meta"; sm.textContent=[f.especialidad,f.nivel?"Fonasa nivel "+f.nivel:"",det].filter(Boolean).join(" · "); n.append(sm);
+    tr.append(n,td(f.agendadas,"n"),td(f.atendidas,"n"),td(f.controles,"n"),td(f.ausentes,"n"),td(f.cobros,"n"),td($$p(f.valor),"n"),td($$p(f.bonificacion),"n"),
+      td($$p(f.recaudado),"n"),td($$p(f.descuentos),"n"),td(f.sin_cobrar||"","n"));
+    tb.append(tr);
+  }
+  const tr=document.createElement("tr"); tr.className="tot";
+  tr.append(td("Total"),td(T.agendadas,"n"),td(T.atendidas,"n"),td(T.controles,"n"),td(T.ausentes,"n"),td(T.cobros,"n"),td($$p(T.valor),"n"),td($$p(T.bonificacion),"n"),
+    td($$p(T.recaudado),"n"),td($$p(T.descuentos),"n"),td(T.sin_cobrar||"","n"));
+  tb.append(tr); t.append(tb); box.append(t);
+  if(T.sin_cobrar) box.insertAdjacentHTML("beforeend",'<p class="meta">«Sin cobrar»: consultas marcadas como atendidas que tienen valor pero no tienen pago registrado.</p>');
+}
+$("#liq-f").addEventListener("submit",e=>{e.preventDefault();cargarLiq()});
+$("#liq-csv").addEventListener("click",async()=>{
+  if(!LIQ) await cargarLiq(); if(!LIQ) return;
+  const f2=d=>d.split("-").reverse().join("/");
+  const filas=[["Médico","Especialidad","Nivel Fonasa","Agendadas","Atendidas","Controles","Ausentes","Cobros","Valor","Bonificación","Recaudado","Descuentos","Sin cobrar"]];
+  for(const f of LIQ.filas) filas.push([f.nombre,f.especialidad,f.nivel||"",f.agendadas,f.atendidas,f.controles,f.ausentes,f.cobros,f.valor,f.bonificacion,f.recaudado,f.descuentos,f.sin_cobrar]);
+  const csv="\ufeff"+`Liquidación por médico ${f2(LIQ.desde)} al ${f2(LIQ.hasta)}\n`+filas.map(r=>r.map(x=>{x=String(x??"");return /[;"\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x}).join(";")).join("\n");
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  a.download=`liquidacion-medicos-${LIQ.desde}-a-${LIQ.hasta}.csv`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+});
+
 /* auditoría */
 const ACC={ver_ficha:"Abrió la ficha",antecedentes:"Editó antecedentes",nueva_atencion:"Inició atención",firmar_atencion:"Firmó atención",adenda:"Agregó adenda",
   descartar_borrador:"Descartó borrador",emitir_receta:"Emitió receta",emitir_orden:"Emitió orden",emitir_certificado:"Emitió certificado",
@@ -310,11 +440,11 @@ async function cargarAud(){
 }
 $("#aud-f").addEventListener("submit",e=>{e.preventDefault();cargarAud()});
 $$(".tabs button").forEach(b=>b.addEventListener("click",()=>{$$(".tabs button").forEach(x=>x.setAttribute("aria-selected",String(x===b)));
-  $$("[data-p]").forEach(s=>s.hidden=s.dataset.p!==b.dataset.t); if(b.dataset.t==="aud")cargarAud()}));
+  $$("[data-p]").forEach(s=>s.hidden=s.dataset.p!==b.dataset.t); if(b.dataset.t==="aud")cargarAud(); if(b.dataset.t==="liq")cargarLiq()}));
 
 (async()=>{
   try{const yo=await api("/api/me"); if(yo.rol!=="admin"){document.querySelector(".wrap").innerHTML='<p style="padding:40px">Solo un administrador puede ver esta página. <a href="/">Volver</a></p>';return}
-    await cargar()}catch(e){if(e.message!=="sesion")toast(e.message)}
+    ponerValores(null); await cargar()}catch(e){if(e.message!=="sesion")toast(e.message)}
 })();
 </script>
 <script src="/marca.js"></script>

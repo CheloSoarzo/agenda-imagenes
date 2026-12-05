@@ -7,70 +7,83 @@
 <style>
 /* Pantalla de llamado para la sala de espera (televisor horizontal) */
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:#0d1626;color:#fff;font-family:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
-.g{display:grid;grid-template-columns:1.6fr 1fr;height:100vh}
-.main{display:flex;flex-direction:column;padding:4vh 4vw}
-.cab{display:flex;align-items:center;gap:2vw}
-.cab img{max-height:9vh;background:#fff;border-radius:1.2vh;padding:.8vh 1.4vh}
-.cab b{font-size:3.4vh}
-.reloj{margin-left:auto;font-size:5vh;font-weight:800;font-variant-numeric:tabular-nums}
-.actual{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
-.et{font-size:3vh;color:#9fb0cc;text-transform:uppercase;letter-spacing:.2em;font-weight:700}
-.num{font-size:26vh;font-weight:800;line-height:1;font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;letter-spacing:-.02em;margin:1vh 0}
-.nom{font-size:6vh;font-weight:700;color:#e3e9f4;min-height:7vh}
-.pto{margin-top:2vh;font-size:7vh;font-weight:800;background:#7a3fc4;border-radius:2vh;padding:1.2vh 3vh}
-.pto:empty{display:none}
-.flash .num,.flash .pto{animation:fl 1s ease-in-out 3}
-@keyframes fl{50%{opacity:.25}}
-.lat{background:#16233a;padding:4vh 2.6vw;display:flex;flex-direction:column}
-.lat h2{margin:0 0 2vh;font-size:3vh;color:#9fb0cc;text-transform:uppercase;letter-spacing:.15em}
-.fila{display:flex;align-items:center;justify-content:space-between;padding:2vh 0;border-bottom:1px solid #263755;gap:2vw}
-.fila .n{font-size:5vh;font-weight:800;font-family:"JetBrains Mono",ui-monospace,Menlo,monospace}
-.fila .d{font-size:2.6vh;color:#c9d3e4;text-align:right}
-.esp{margin-top:auto;font-size:2.8vh;color:#9fb0cc}
-.esp b{color:#fff;font-size:3.6vh}
-.vacio{font-size:5vh;color:#5f7092}
-#activar{position:fixed;inset:0;background:rgba(5,10,20,.85);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2vh;cursor:pointer;font-size:4vh;text-align:center}
-#activar small{font-size:2.4vh;color:#9fb0cc}
-.pie{position:fixed;bottom:1vh;left:2vw;font-size:1.6vh;color:#4f5f7e}
-.err{color:#ffb4a8;font-size:3vh}
-/* Con videos: mitad izquierda video, mitad derecha llamados */
-#vid{display:none;background:#000;position:relative;overflow:hidden}
+:root{--fondo1:#1438b4;--fondo2:#2350e6;--caja:#1a2c8c;--cab:#0f1d66;--celda:rgba(255,255,255,.16);--borde:rgba(255,255,255,.35);--naranjo:#ffad3b;--suave:#c9d6ff}
+html,body{margin:0;height:100%;color:#fff;font-family:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;
+  background:linear-gradient(135deg,var(--fondo1),var(--fondo2))}
+.mono{font-family:"Roboto Condensed","Arial Narrow",system-ui,sans-serif;font-weight:700;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+.g{display:grid;grid-template-columns:1fr;grid-template-rows:auto 1fr;height:100vh}
+.cab{display:flex;align-items:center;gap:1.6vw;padding:2.2vh 3vw;background:rgba(255,255,255,.88);color:#1d2b5c}
+.cab img{max-height:7vh}
+.cab b{font-size:3.6vh;font-weight:600;padding-left:1.6vw;border-left:2px solid #b9c3dd}
+.cab img[hidden]+b{border-left:0;padding-left:0}
+.reloj{margin-left:auto;font-size:4.6vh;font-weight:800;font-variant-numeric:tabular-nums;color:#1d2b5c}
+.cuerpo{display:grid;grid-template-columns:1fr 1.3fr;gap:3vw;padding:4vh 3vw 5vh;min-height:0}
+/* izquierda: ticket y módulo en grande */
+#grande{display:grid;grid-template-rows:1fr 1fr;gap:3vh;min-height:0}
+.caja{background:var(--caja);border-radius:3vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  box-shadow:0 .6vh 2vh rgba(0,0,20,.35);border:.4vh solid transparent;min-height:0;overflow:hidden;padding:1vh 1vw}
+.caja h3{margin:0;font-size:4.4vh;font-weight:700;color:var(--suave)}
+.caja .v{line-height:1.05;color:var(--naranjo);white-space:nowrap;display:inline-block;max-width:none}
+.caja .nom:empty{display:none}
+.caja .nom{font-size:3.4vh;font-weight:600;color:#fff;min-height:3.6vh}
+#grande.vivo .caja{border-color:var(--naranjo)}
+.flash .caja{animation:fl 1s ease-in-out 3}
+@keyframes fl{50%{background:#2d45b8;transform:scale(1.02)}}
+/* derecha: tabla de últimos llamados */
+.lista{display:flex;flex-direction:column;min-height:0}
+#tabla,.titulos{display:grid;grid-template-columns:1fr 1fr;gap:1.4vh 1.6vw}
+.titulos{margin-bottom:1.4vh}
+.titulos div{background:var(--cab);border-radius:1.6vh;text-align:center;font-size:4.6vh;font-weight:800;padding:1.2vh 0;box-shadow:0 .4vh 1.2vh rgba(0,0,20,.3)}
+#tabla{flex:1;grid-auto-rows:1fr;min-height:0}
+.celda{background:var(--celda);border:.25vh solid var(--borde);border-radius:1.4vh;display:flex;align-items:center;justify-content:center;
+  font-size:5.4vh;font-family:"Roboto Condensed","Arial Narrow",system-ui,sans-serif;font-weight:700;color:#0d1a55;background:rgba(255,255,255,.72);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 1vw;min-height:0}
+.celda:empty{background:rgba(255,255,255,.22)}
+.celda.act{color:#d06a00;background:#fff}
+.esp{margin-top:1.6vh;font-size:2.8vh;color:var(--suave);text-align:right}
+.esp b{color:#fff;font-size:3.4vh}
+/* Con videos: video a la izquierda y llamados a la derecha */
+#vid{display:none;background:#000;border-radius:2vh;overflow:hidden;min-height:0}
 #vid video{width:100%;height:100%;object-fit:contain;display:block}
-body.cv .g{grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr}
+body.cv .cuerpo{grid-template-columns:1.15fr 1fr;grid-template-rows:auto 1fr;gap:2.4vh 2vw;padding:3vh 2vw 4vh}
 body.cv #vid{display:block;grid-column:1;grid-row:1 / span 2}
-body.cv .main{grid-column:2;grid-row:1;padding:3vh 2.4vw 2vh}
-body.cv .lat{grid-column:2;grid-row:2;padding:2vh 2.4vw 4vh;background:#0d1626}
-body.cv .cab img{max-height:7vh} body.cv .cab b{font-size:2.6vh} body.cv .reloj{font-size:4vh}
-body.cv .actual{margin-top:2vh} body.cv .num{font-size:15vh} body.cv .nom{font-size:4vh;min-height:5vh} body.cv .pto{font-size:4.6vh;padding:1vh 2.4vh}
-body.cv .fila{padding:1.3vh 0} body.cv .fila .n{font-size:3.8vh} body.cv .fila .d{font-size:2.2vh}
-body.cv #ant .fila:nth-child(n+5){display:none}
+body.cv #grande{grid-column:2;grid-row:1;grid-template-rows:none;grid-template-columns:1.2fr 1fr;gap:1.6vw;height:26vh}
+body.cv .caja h3{font-size:3vh} body.cv .caja .nom{font-size:2.4vh;min-height:2.6vh}
+body.cv .lista{grid-column:2;grid-row:2}
+body.cv .titulos div{font-size:3.4vh;padding:.8vh 0} body.cv .celda{font-size:4.2vh}
 /* Aviso de llamado a pantalla completa (solo con videos, para que el número se vea grande) */
-#aviso{position:fixed;inset:0;background:#0d1626;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:5}
+#aviso{position:fixed;inset:0;background:linear-gradient(135deg,var(--fondo1),var(--fondo2));display:none;align-items:center;justify-content:center;gap:4vw;z-index:5;padding:6vh 5vw}
 #aviso.on{display:flex;animation:ent .35s ease-out}
-#aviso .num{font-size:30vh} #aviso .pto{font-size:8vh}
+#aviso .caja{flex:1;height:70vh;border-color:var(--naranjo)}
+#aviso .caja h3{font-size:6vh}
 @keyframes ent{from{opacity:0;transform:scale(.96)}}
+#activar{position:fixed;inset:0;background:rgba(5,10,40,.85);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2vh;cursor:pointer;font-size:4vh;text-align:center;z-index:9}
+#activar small{font-size:2.4vh;color:var(--suave)}
+.pie{position:fixed;bottom:1vh;left:3vw;font-size:1.6vh;color:rgba(255,255,255,.55)}
+#err{position:fixed;top:14vh;left:50%;transform:translateX(-50%);background:#7a1020;padding:2vh 3vw;border-radius:2vh;font-size:3vh;z-index:8}
 </style>
 </head>
 <body>
 <div class="g">
-  <div id="vid"><video id="video" muted playsinline preload="auto"></video></div>
-  <div class="main" id="main">
-    <div class="cab"><img id="logo" alt="" hidden><b id="centro"></b><div class="reloj" id="reloj">--:--</div></div>
-    <div class="actual" id="actual">
-      <div class="et">Llamando a</div>
-      <div class="num" id="a-num">—</div>
-      <div class="nom" id="a-nom"></div>
-      <div class="pto" id="a-pto"></div>
+  <div class="cab"><img id="logo" alt="" hidden><b id="centro"></b><div class="reloj" id="reloj">--:--</div></div>
+  <div class="cuerpo">
+    <div id="vid"><video id="video" muted playsinline preload="auto"></video></div>
+    <div id="grande">
+      <div class="caja"><h3>Ticket</h3><div class="v mono" id="g-num">—</div><div class="nom" id="g-nom"></div></div>
+      <div class="caja"><h3>Módulo</h3><div class="v mono" id="g-pto">—</div></div>
+    </div>
+    <div class="lista">
+      <div class="titulos"><div>Ticket</div><div>Módulo</div></div>
+      <div id="tabla"></div>
+      <div class="esp">En espera: <b id="esp">0</b></div>
     </div>
   </div>
-  <div class="lat">
-    <h2>Llamados anteriores</h2>
-    <div id="ant"></div>
-    <div class="esp" id="esp"></div>
-  </div>
 </div>
-<div id="aviso"><div class="et">Llamando a</div><div class="num" id="v-num"></div><div class="nom" id="v-nom"></div><div class="pto" id="v-pto"></div></div>
+<div id="aviso">
+  <div class="caja"><h3>Ticket</h3><div class="v mono" id="v-num"></div><div class="nom" id="v-nom"></div></div>
+  <div class="caja"><h3>Módulo</h3><div class="v mono" id="v-pto"></div></div>
+</div>
+<div id="err" hidden></div>
 <div id="activar">Toque la pantalla para activar el sonido<small>Solo es necesario una vez al encender el televisor</small></div>
 <div class="pie" id="pie"></div>
 <script>
@@ -105,8 +118,8 @@ function ponerVideos(lista,sonido){
 // Durante un llamado: aviso grande sobre el video y el video baja el volumen
 function avisar(a){
   if(!videos.length)return;
-  $("#v-num").textContent=a.codigo; $("#v-nom").textContent=a.nombre||""; $("#v-pto").textContent=a.puesto||"";
   $("#aviso").classList.add("on"); V.volume=.12;
+  ajustar($("#v-num"),a.codigo.replace("-",""),26); $("#v-nom").textContent=a.nombre||""; ajustar($("#v-pto"),a.puesto||"—",22);
   clearTimeout(tAviso); tAviso=setTimeout(()=>{$("#aviso").classList.remove("on");V.volume=1},9000);
 }
 function timbre(){
@@ -122,27 +135,42 @@ function decir(a){
   u.lang="es-CL"; u.rate=.95; const v=speechSynthesis.getVoices().find(x=>/^es/.test(x.lang)); if(v)u.voice=v;
   speechSynthesis.cancel(); speechSynthesis.speak(u);
 }
+// Ticket y módulo en grande (el último llamado) y tabla con los últimos llamados
+function ajustar(e,txt,base){
+  e.textContent=txt; let t=base; e.style.fontSize=t+"vh";
+  const caja=e.parentElement, max=()=>caja.clientWidth*.9;
+  if(!caja.clientWidth)return;               // aún oculto (aviso): se ajusta al mostrarlo
+  while(e.scrollWidth>max()&&t>3){t*=.92;e.style.fontSize=t+"vh"}
+}
+function pintar(a, anteriores, espera){
+  const filas=(a?[a]:[]).concat(anteriores||[]).slice(0,document.body.classList.contains("cv")?5:8);
+  const g=filas[0]||null, cv=document.body.classList.contains("cv");
+  $("#grande").classList.toggle("vivo",!!a);
+  ajustar($("#g-num"), g?g.codigo.replace("-",""):"—", cv?13:19);
+  ajustar($("#g-pto"), g&&g.puesto?g.puesto:"—", cv?11:15);
+  $("#g-nom").textContent=g&&g.nombre?g.nombre:"";
+  const t=$("#tabla"); t.innerHTML="";
+  for(let i=0;i<(cv?5:8);i++){
+    const x=filas[i];
+    for(const v of [x?x.codigo.replace("-",""):"", x?(x.puesto||"—"):""]){
+      const c=document.createElement("div"); c.className="celda"+(i===0&&a?" act":""); c.textContent=v; t.appendChild(c);
+    }
+  }
+  $("#esp").textContent=espera;
+}
 async function tick(){
   try{
     const r=await fetch("/api/turnos/pantalla?k="+encodeURIComponent(K),{cache:"no-store"});
     const j=await r.json();
-    if(!r.ok){$("#actual").innerHTML='<div class="err"></div>';$("#actual .err").textContent=j.error||"Error";return}
+    if(!r.ok){$("#err").textContent=j.error||"Error";$("#err").hidden=false;return}
+    $("#err").hidden=true;
     voz=j.voz; $("#centro").textContent=j.centro||"";
     ponerVideos(j.videos||[], j.video_sonido);
     if(j.logo&&$("#logo").hidden){$("#logo").onload=()=>$("#logo").hidden=false;$("#logo").src=j.logo}
     const a=j.actual;
-    // Sin llamado vigente: la pantalla queda en reposo hasta el próximo llamado
-    $(".et").textContent=a?"Llamando a":"Espere su llamado";
-    $("#a-num").textContent=a?a.codigo:""; $("#a-num").hidden=!a;
-    $("#a-nom").textContent=a?a.nombre:"Su número aparecerá aquí"; $("#a-pto").textContent=a?a.puesto:"";
-    const ant=$("#ant"); ant.innerHTML="";
-    for(const x of j.anteriores){const f=document.createElement("div");f.className="fila";
-      const n=document.createElement("span");n.className="n";n.textContent=x.codigo;
-      const d=document.createElement("span");d.className="d";d.textContent=[x.nombre,x.puesto].filter(Boolean).join(" · ");f.append(n,d);ant.appendChild(f)}
-    if(!j.anteriores.length) ant.innerHTML='<div class="vacio">—</div>';
-    $("#esp").innerHTML=""; const e=document.createElement("span"); e.innerHTML="En espera: "; const b=document.createElement("b"); b.textContent=j.en_espera; e.appendChild(b); $("#esp").appendChild(e);
+    pintar(a, j.anteriores, j.en_espera);
     if(a&&a.clave_sonido!==ultima){
-      if(!primera){const m=$("#main");m.classList.remove("flash");void m.offsetWidth;m.classList.add("flash");avisar(a);timbre();setTimeout(()=>decir(a),700)}
+      if(!primera){const m=$("#grande");m.classList.remove("flash");void m.offsetWidth;m.classList.add("flash");avisar(a);timbre();setTimeout(()=>decir(a),700)}
       ultima=a.clave_sonido;
     }
     primera=false;

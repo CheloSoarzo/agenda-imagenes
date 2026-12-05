@@ -27,6 +27,8 @@ const TIPOS_DOC = {
 
 module.exports = function clinica(db, h) {
   const { ahoraCaja, hoyCaja, fallo, plain, txt, leerCuerpo, ipDe, integ, CENTRO, LOGO, VERSION } = h;
+  // Montos en pesos: se ignoran puntos de miles, "$" y espacios
+  const pesos = (v) => (typeof v === "number" ? Math.max(0, Math.round(v)) : Number(String(v ?? "").replace(/\D/g, "")) || 0);
   prepararEsquema();
   const plainAll = (a) => a.map(plain);
   const equiposBase = String(process.env.AGENDAS_EQUIPOS ?? "tc,rx,eco").split(",").map((x) => x.trim().toLowerCase())
@@ -48,10 +50,26 @@ module.exports = function clinica(db, h) {
   }
   // Para aranceles: los equipos de imágenes y «med» (consultas, sirven para todos los médicos)
   const esGrupoArancel = (eq) => equiposBase.includes(eq) || eq === "med" || EQUIPOS_BASE[eq];
+  // Prestaciones propias de cada médico (su consulta con los valores de su nivel Fonasa, y su control)
+  const CONTROL = "CONTROL";
+  function arancelProf(p) {
+    if (!p) return [];
+    const r = [];
+    if (p.consulta_codigo || p.fonasa_total || p.particular)
+      r.push({ codigo: p.consulta_codigo || "CONSULTA", nombre: ("Consulta " + (p.especialidad || "médica")).toUpperCase(), tipo: "consulta",
+        nivel: p.fonasa_nivel, fonasa_total: p.fonasa_nivel ? p.fonasa_total : 0, fonasa_bonif: p.fonasa_nivel ? p.fonasa_bonif : 0,
+        particular: p.particular, activo: 1 });
+    if (p.control_valor >= 0)
+      r.push({ codigo: CONTROL, nombre: ("Control " + (p.especialidad || "médico")).toUpperCase(), tipo: "control",
+        nivel: 0, fonasa_total: 0, fonasa_bonif: 0, particular: p.control_valor, activo: 1 });
+    return r;
+  }
+  const arancelDe = (agenda) => arancelProf(profDeAgenda(agenda));
   function agendas() {
     const lista = equiposBase.map((id) => ({ id, ...EQUIPOS_BASE[id], tipo: "equipo", duracion: 15 }));
     for (const p of db.prepare("SELECT * FROM profesionales WHERE activo = 1 ORDER BY nombre").all())
-      lista.push({ id: "m" + p.id, nombre: p.nombre, largo: p.especialidad || "Consulta", tipo: "medico", duracion: p.duracion, profesional_id: p.id });
+      lista.push({ id: "m" + p.id, nombre: p.nombre, largo: p.especialidad || "Consulta", tipo: "medico", duracion: p.duracion, profesional_id: p.id,
+        valores: arancelProf(p) });
     return lista;
   }
   // Agendas de un médico (las de los profesionales vinculados a su usuario)
@@ -335,6 +353,36 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
 
     ["POST", /^\/api\/profesionales$/, "admin", async (req) => guardarProf(null, await leerCuerpo(req))],
     ["PUT", /^\/api\/profesionales\/(\d+)$/, "admin", async (req, u, url, m) => guardarProf(Number(m[1]), await leerCuerpo(req))],
+    // Liquidación por médico: consultas del período y lo que entró por bonos y por copago
+    ["GET", /^\/api\/profesionales\/liquidacion$/, "admin", async (req, u, url) => {
+      const desde = String(url.searchParams.get("desde") || ""), hasta = String(url.searchParams.get("hasta") || "");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(desde) || !/^\d{4}-\d{2}-\d{2}$/.test(hasta) || hasta < desde) fallo(400, "Elige un período válido.");
+      if ((new Date(hasta) - new Date(desde)) / 864e5 > 366) fallo(400, "El período no puede superar un año.");
+      const filas = [];
+      for (const p of db.prepare("SELECT * FROM profesionales ORDER BY activo DESC, nombre").all()) {
+        const ag = "m" + p.id;
+        const c = db.prepare(`SELECT COUNT(*) AS agendadas,
+            SUM(estado = 'atendido') AS atendidas, SUM(estado = 'ausente') AS ausentes, SUM(estado = 'cancelado') AS canceladas,
+            SUM(estado = 'atendido' AND NOT EXISTS (SELECT 1 FROM pagos x WHERE x.cita_id = citas.id AND x.anulado = 0) AND valor > 0) AS sin_cobrar
+          FROM citas WHERE equipo = ? AND fecha BETWEEN ? AND ?`).get(ag, desde, hasta);
+        const pagos = db.prepare(`SELECT prevision, codigo, valor, bonificacion, copago, descuento FROM pagos
+          WHERE equipo = ? AND anulado = 0 AND fecha BETWEEN ? AND ?`).all(ag, desde, hasta);
+        const controles = db.prepare(`SELECT COUNT(*) AS n FROM citas WHERE equipo = ? AND fecha BETWEEN ? AND ? AND estado = 'atendido'
+          AND (codigo = 'CONTROL' OR codigo LIKE 'CONTROL+%' OR codigo LIKE '%+CONTROL')`).get(ag, desde, hasta).n;
+        const por_prevision = {};
+        for (const x of pagos) {
+          const g = (por_prevision[x.prevision || "Sin dato"] ||= { cobros: 0, valor: 0, bonificacion: 0, recaudado: 0 });
+          g.cobros++; g.valor += x.valor; g.bonificacion += x.bonificacion; g.recaudado += x.copago;
+        }
+        const s = (k) => pagos.reduce((t, x) => t + (x[k] || 0), 0);
+        if (!c.agendadas && !pagos.length && !p.activo) continue;
+        filas.push({ id: p.id, nombre: `${p.titulo} ${p.nombre}`.trim(), especialidad: p.especialidad, nivel: p.fonasa_nivel, activo: !!p.activo,
+          agendadas: c.agendadas || 0, atendidas: c.atendidas || 0, ausentes: c.ausentes || 0, canceladas: c.canceladas || 0, controles,
+          sin_cobrar: c.sin_cobrar || 0, cobros: pagos.length, valor: s("valor"), bonificacion: s("bonificacion"), recaudado: s("copago"),
+          descuentos: s("descuento"), por_prevision });
+      }
+      return [200, { desde, hasta, filas }];
+    }],
 
     ["GET", /^\/api\/auditoria$/, "admin", async (req, u, url) => {
       const rut = normRut(url.searchParams.get("rut") || "");
@@ -563,7 +611,15 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
       nombre: txt(b.nombre, 120), rut: normRut(b.rut || ""), especialidad: txt(b.especialidad, 120), registro: txt(b.registro, 40),
       titulo: txt(b.titulo, 10) || "Dr.", duracion: Math.round(Number(b.duracion)) || 20, activo: b.activo === false || b.activo === 0 ? 0 : 1,
       usuario_id: Math.round(Number(b.usuario_id)) || null,
+      consulta_codigo: txt(b.consulta_codigo, 20).replace(/[^\w.]/g, ""),
+      fonasa_nivel: [0, 1, 2, 3].includes(Number(b.fonasa_nivel)) ? Number(b.fonasa_nivel) : 0,
+      fonasa_total: pesos(b.fonasa_total), fonasa_bonif: pesos(b.fonasa_bonif), particular: pesos(b.particular),
+      control_valor: b.control_valor === "" || b.control_valor == null || Number(b.control_valor) < 0 ? -1 : pesos(b.control_valor),
     };
+    if (!p.fonasa_nivel) { p.fonasa_total = 0; p.fonasa_bonif = 0; }
+    if (p.fonasa_nivel && !p.fonasa_total) fallo(400, "Ingresa el valor total Fonasa de la consulta según el nivel del médico.");
+    if (p.fonasa_bonif > p.fonasa_total) fallo(400, "La bonificación Fonasa no puede ser mayor que el valor total.");
+    if (p.consulta_codigo.toUpperCase() === CONTROL) fallo(400, "Usa el código Fonasa de la consulta (por ejemplo 0101xxx).");
     if (!p.nombre) fallo(400, "Escribe el nombre del profesional.");
     if (p.rut && !integ.rutValido(p.rut)) fallo(400, "El RUT del profesional no es válido.");
     if (p.duracion < 5 || p.duracion > 240) fallo(400, "La duración de la consulta debe estar entre 5 y 240 minutos.");
@@ -580,12 +636,15 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
       const antes = db.prepare("SELECT activo FROM profesionales WHERE id = ?").get(id);
       if (antes && antes.activo && !p.activo) exigirSinCitasFuturas(id);
       const r = db.prepare(`UPDATE profesionales SET nombre=@nombre, rut=@rut, especialidad=@especialidad, registro=@registro, titulo=@titulo,
-        duracion=@duracion, activo=@activo, usuario_id=@usuario_id WHERE id=@id`).run({ ...p, id });
+        duracion=@duracion, activo=@activo, usuario_id=@usuario_id, consulta_codigo=@consulta_codigo, fonasa_nivel=@fonasa_nivel,
+        fonasa_total=@fonasa_total, fonasa_bonif=@fonasa_bonif, particular=@particular, control_valor=@control_valor WHERE id=@id`).run({ ...p, id });
       if (!r.changes) fallo(404, "El profesional no existe.");
       return [200, { ok: true, id }];
     }
-    const r = db.prepare(`INSERT INTO profesionales (nombre, rut, especialidad, registro, titulo, duracion, activo, usuario_id)
-      VALUES (@nombre,@rut,@especialidad,@registro,@titulo,@duracion,@activo,@usuario_id)`).run(p);
+    const r = db.prepare(`INSERT INTO profesionales (nombre, rut, especialidad, registro, titulo, duracion, activo, usuario_id,
+      consulta_codigo, fonasa_nivel, fonasa_total, fonasa_bonif, particular, control_valor)
+      VALUES (@nombre,@rut,@especialidad,@registro,@titulo,@duracion,@activo,@usuario_id,
+      @consulta_codigo,@fonasa_nivel,@fonasa_total,@fonasa_bonif,@particular,@control_valor)`).run(p);
     return [201, { ok: true, id: Number(r.lastInsertRowid) }];
   }
 
@@ -785,7 +844,17 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
     // Citas dadas fuera del horario del médico con confirmación (sobrecupo)
     if (!db.prepare("PRAGMA table_info(citas)").all().some((c) => c.name === "sobrecupo"))
       db.exec("ALTER TABLE citas ADD COLUMN sobrecupo INTEGER NOT NULL DEFAULT 0");
+    // Valores de la consulta de cada profesional (el valor Fonasa depende del nivel en que está inscrito el médico)
+    const colsProf = db.prepare("PRAGMA table_info(profesionales)").all().map((c) => c.name);
+    for (const [col, def] of [
+      ["consulta_codigo", "TEXT NOT NULL DEFAULT ''"],   // código Fonasa MLE de la consulta de su especialidad
+      ["fonasa_nivel", "INTEGER NOT NULL DEFAULT 0"],    // 1, 2 o 3 (0 = sin convenio Fonasa)
+      ["fonasa_total", "INTEGER NOT NULL DEFAULT 0"],    // valor total de la consulta según su nivel
+      ["fonasa_bonif", "INTEGER NOT NULL DEFAULT 0"],    // bonificación Fonasa según su nivel
+      ["particular", "INTEGER NOT NULL DEFAULT 0"],      // precio particular de la consulta
+      ["control_valor", "INTEGER NOT NULL DEFAULT -1"],  // precio del control (0 = gratis, -1 = no ofrece control aparte)
+    ]) if (!colsProf.includes(col)) db.exec(`ALTER TABLE profesionales ADD COLUMN ${col} ${def}`);
   }
 
-  return { activo: true, rutas, agendas, esAgenda, esConsulta, esGrupoArancel, agendasDeMedico, paginaVerificar, revisarHorario, fueraDeHorario, quitarUsuarioMedico, equiposBase };
+  return { activo: true, rutas, agendas, esAgenda, esConsulta, esGrupoArancel, agendasDeMedico, paginaVerificar, revisarHorario, fueraDeHorario, quitarUsuarioMedico, equiposBase, arancelDe };
 };

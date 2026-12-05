@@ -484,6 +484,9 @@ const ROLES={admin:"Administrador",recepcion:"Recepción",lectura:"Solo lectura"
 const esMed=id=>/^m\d+$/.test(String(id||""));
 const grupoArancel=id=>esMed(id)?"med":id;            // las consultas usan los aranceles «Consultas»
 let GRUPOS_ARANCEL=EQUIPOS;                            // con el módulo clínico: equipos + «Consultas»
+const VALORES={};   // consulta y control propios de cada médico (con los valores de su nivel Fonasa)
+// Prestación por código: primero las del médico de la agenda elegida, luego el arancel general
+const arancelDe=cod=>cod?((VALORES[equipoSel]||[]).find(x=>x.codigo===cod)||ARANCEL.find(x=>x.codigo===cod)):null;
 // Horarios de atención de los médicos (módulo clínico): {m1:{bloques:[{dia,desde,hasta}],bloqueos:[...]}}
 let HOR=null;
 const DIAS_TXT=["","lunes","martes","miércoles","jueves","viernes","sábados","domingos"];
@@ -522,7 +525,7 @@ async function prepararClinico(){
   const todas=$("#agenda-sel").querySelector('option[value="todas"]');
   for(const e of lista.filter(x=>esMed(x.id))){
     EQUIPOS.push({id:e.id,nombre:e.nombre,largo:e.largo});
-    EQN[e.id]=e.nombre; DUR_DEF[e.id]=e.duracion||20; EXAMENES[e.id]=["Consulta","Control","Procedimiento"];
+    EQN[e.id]=e.nombre; DUR_DEF[e.id]=e.duracion||20; VALORES[e.id]=e.valores||[]; EXAMENES[e.id]=["Consulta","Control","Procedimiento"];
     const o=document.createElement("option");o.value=e.id;o.textContent=`${e.nombre} · ${e.largo}`;$("#agenda-sel").insertBefore(o,todas);
     const l=document.createElement("label"),cb=document.createElement("input");cb.type="checkbox";cb.value=e.id;l.append(cb," "+e.nombre);$("#u-agendas").appendChild(l);
   }
@@ -933,17 +936,27 @@ function setEquipo(id,changeDur){
     if(![...d.options].some(o=>o.value===v)){const o=document.createElement("option");o.value=v;o.textContent=v+" min";d.appendChild(o)}
     d.value=v}
   for(const row of $$rows()) llenarCodigos(row.querySelector(".ex-cod"),id,row.querySelector(".ex-cod").value);
+  proponerConsulta(id);
   recalcular(false);
 }
 function llenarCodigos(s,eq,sel){
   s.innerHTML="";
   const o0=document.createElement("option");o0.value="";o0.textContent="— Sin código / otro examen —";s.appendChild(o0);
-  for(const a of ARANCEL.filter(a=>a.equipo===grupoArancel(eq)&&(a.activo||a.codigo===sel))){
-    const o=document.createElement("option");o.value=a.codigo;o.textContent=`${a.codigo} · ${a.nombre}`;s.appendChild(o)}
+  const propias=VALORES[eq]||[];
+  for(const a of [...propias,...ARANCEL.filter(a=>a.equipo===grupoArancel(eq)&&(a.activo||a.codigo===sel)&&!propias.some(p=>p.codigo===a.codigo))]){
+    const o=document.createElement("option");o.value=a.codigo;o.textContent=a.tipo&&!/^\d/.test(a.codigo)?a.nombre:`${a.codigo} · ${a.nombre}`;s.appendChild(o)}
   if(sel&&![...s.options].some(o=>o.value===sel)){const o=document.createElement("option");o.value=sel;o.textContent=sel+" (no está en el arancel)";s.appendChild(o)}
   s.value=sel||"";
 }
 let citaPagada=false;
+// Cita con un médico y sin examen elegido: se propone su consulta con sus valores
+function proponerConsulta(id){
+  const rs=$$rows(), propia=(VALORES[id]||[]).find(x=>x.tipo==="consulta");
+  if(!propia||rs.length!==1||citaPagada||!canWrite) return;
+  const cod=rs[0].querySelector(".ex-cod"), nom=rs[0].querySelector(".ex-nom");
+  if(cod.value||nom.value.trim()) return;
+  cod.value=propia.codigo; nom.value=propia.nombre; recalcLinea(rs[0],true);
+}
 /* ---------- exámenes de la cita (uno o varios) ---------- */
 const $$rows=()=>[...document.querySelectorAll("#ex-list .ex-line")];
 function addLinea(l={}){
@@ -966,7 +979,7 @@ function addLinea(l={}){
   nom.value=l.nombre||""; val.value=l.valor?$$(vu):""; bon.value=l.valor?$$(bu||0):"";
   cant.addEventListener("input",()=>recalcular(false));
   cant.addEventListener("blur",()=>{cant.value=String(Math.min(20,Math.max(1,Math.round(Number(cant.value))||1)));recalcular(false)});
-  cod.addEventListener("change",()=>{const a=ARANCEL.find(x=>x.codigo===cod.value);if(a)nom.value=a.nombre;recalcLinea(row,true);recalcular(false)});
+  cod.addEventListener("change",()=>{const a=arancelDe(cod.value);if(a)nom.value=a.nombre;recalcLinea(row,true);recalcular(false)});
   for(const inp of [val,bon]){
     inp.addEventListener("input",()=>recalcular(false));
     inp.addEventListener("blur",e=>{if(e.target.value)e.target.value=$$(pesos(e.target.value))});
@@ -986,10 +999,18 @@ function lineas(){
 }
 // Valores de una línea según la prestación y la previsión
 function recalcLinea(row,reset){
-  const a=ARANCEL.find(x=>x.codigo===row.querySelector(".ex-cod").value), prev=$("#f-prevision").value;
+  const a=arancelDe(row.querySelector(".ex-cod").value), prev=$("#f-prevision").value;
   const v=row.querySelector(".ex-val"), b=row.querySelector(".ex-bon");
   let lockV=false, lockB=false, h="";
-  if(prev==="Fonasa"&&a){v.value=$$(a.fonasa_total);b.value=$$(a.fonasa_bonif);lockV=lockB=true;h="Arancel Fonasa MLE nivel 2 · código "+a.codigo}
+  if(a&&a.tipo){   // consulta o control del médico: valores de su ficha de profesional
+    const med=EQN[equipoSel]||"el médico";
+    if(a.tipo==="control"){v.value=$$(a.particular);b.value=$$(0);lockV=lockB=true;h=a.particular?"Precio del control de "+med:"Control sin costo"}
+    else if(prev==="Fonasa"&&a.nivel){v.value=$$(a.fonasa_total);b.value=$$(a.fonasa_bonif);lockV=lockB=true;h=`Fonasa nivel ${a.nivel} de ${med}`+(/^\d/.test(a.codigo)?" · código "+a.codigo:"")}
+    else if(prev==="Fonasa"){v.value=$$(a.particular);b.value=$$(0);lockV=lockB=true;h=med+" no tiene convenio Fonasa: se cobra particular"}
+    else if(prev==="Particular"){v.value=$$(a.particular||a.fonasa_total);b.value=$$(0);lockV=lockB=true;h="Precio particular de "+med}
+    else{if(reset){v.value=$$(a.particular||a.fonasa_total);b.value=""}h=prev?"Ingresa la bonificación del bono de "+prev+".":""}
+  }
+  else if(prev==="Fonasa"&&a){v.value=$$(a.fonasa_total);b.value=$$(a.fonasa_bonif);lockV=lockB=true;h="Arancel Fonasa MLE nivel 2 · código "+a.codigo}
   else if(prev==="Fonasa"){if(reset){v.value="";b.value=""}h=row.querySelector(".ex-nom").value?"No está en el arancel: ingresa valor y bonificación, o agrégalo en Aranceles.":""}
   else if(prev==="Particular"){if(reset&&a)v.value=$$(a.particular||a.fonasa_total);b.value=$$(0);lockB=true;h=a?(a.particular?"Precio particular del centro":"Sin precio particular: se usa el valor Fonasa"):""}
   else{if(reset&&a){v.value=$$(a.particular||a.fonasa_total);b.value=""}h=prev&&a?"Ingresa la bonificación del bono de "+prev+".":""}
@@ -1124,6 +1145,7 @@ function openForm(c,preset={}){
   if(!previas.length&&c&&(c.codigo||c.examen||c.valor)) previas=[{codigo:c.codigo,nombre:c.examen,valor:c.valor,bonificacion:c.bonificacion}];
   if(!previas.length) previas=[{}];
   for(const l of previas) addLinea(l);
+  if(!c){proponerConsulta(eq);recalcular(false)}
   segButtons($("#f-equipo"),EQUIPOS,eq,id=>setEquipo(id,!editId));
   estadoSel=c?.estado||"agendado"; segButtons($("#f-estado"),ESTADOS,estadoSel,id=>estadoSel=id);
   const del=$("#borrar"); del.hidden=!c||!canWrite; del.classList.remove("armed"); del.textContent="Eliminar";
