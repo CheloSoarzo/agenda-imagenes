@@ -65,7 +65,7 @@ tr.tot td{font-weight:800;border-top:2px solid var(--line)}
   <div class="toolbar mod"><span></span>
     <div class="userbar"><span>Sesión: <b id="me">—</b></span><a class="linkbtn" href="/">← Volver a la agenda</a></div>
   </div>
-  <nav class="tabs"><button data-t="prof" aria-selected="true">Profesionales</button><button data-t="liq">Liquidación por médico</button><button data-t="aud">Auditoría de fichas</button></nav>
+  <nav class="tabs"><button data-t="prof" aria-selected="true">Profesionales</button><button data-t="liq">Liquidación por médico</button><button data-t="med">Medicamentos</button><button data-t="aud">Auditoría de fichas</button></nav>
 
   <section data-p="prof">
     <div class="card">
@@ -144,6 +144,24 @@ tr.tot td{font-weight:800;border-top:2px solid var(--line)}
       </form>
       <p class="meta">Consultas del período por médico y lo que entró: <b>bonificación</b> (lo que paga Fonasa o la isapre por los bonos) y <b>recaudado</b> (copago cobrado en caja, ya con descuentos). Pagos anulados no cuentan.</p>
       <div id="liq" style="overflow-x:auto"></div>
+    </div>
+  </section>
+
+  <section data-p="med" hidden>
+    <div class="card">
+      <p class="meta" style="margin-top:0">Medicamentos <b>habituales del centro</b> con la posología que suelen indicar los médicos. En la receta, al elegir uno se llenan solos la dosis, vía, frecuencia, duración y cantidad (el médico igual puede cambiarlos). Al escribir aparecen también los del <b>Formulario Nacional de Medicamentos</b> (solo nombre, concentración y forma). Los médicos también pueden guardar un habitual desde la receta con «★ Habitual».</p>
+      <form id="med-f" class="g3" style="align-items:end">
+        <div class="field" style="grid-column:1/-1"><label for="m-med">Medicamento, concentración y forma</label><input id="m-med" list="dl-fnm" autocomplete="off" placeholder="Escribe para buscar en el Formulario Nacional (ej. paracetamol)"></div>
+        <div class="field"><label for="m-dosis">Dosis</label><input id="m-dosis" autocomplete="off" placeholder="1 comprimido"></div>
+        <div class="field"><label for="m-via">Vía</label><input id="m-via" autocomplete="off" placeholder="Oral"></div>
+        <div class="field"><label for="m-frec">Frecuencia</label><input id="m-frec" autocomplete="off" placeholder="Cada 8 horas"></div>
+        <div class="field"><label for="m-dur">Duración</label><input id="m-dur" autocomplete="off" placeholder="5 días"></div>
+        <div class="field"><label for="m-cant">Cantidad</label><input id="m-cant" autocomplete="off" placeholder="15 comprimidos"></div>
+        <div class="field"><label for="m-ind">Indicaciones (opcional)</label><input id="m-ind" autocomplete="off" placeholder="Después de las comidas"></div>
+        <div class="barra" style="grid-column:1/-1"><button class="btn primary" id="m-guardar">Agregar</button><button type="button" class="btn" id="m-cancelar" hidden>Cancelar</button><span class="msg" id="m-msg"></span></div>
+      </form>
+      <datalist id="dl-fnm"></datalist>
+      <div id="med-lista" style="overflow-x:auto;margin-top:14px"></div>
     </div>
   </section>
 
@@ -433,6 +451,47 @@ $("#liq-csv").addEventListener("click",async()=>{
   a.download=`liquidacion-medicos-${LIQ.desde}-a-${LIQ.hasta}.csv`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 });
 
+/* medicamentos habituales */
+let MEDS=[], medId=null, FNM=null;
+const MCAMPOS=[["m-med","medicamento"],["m-dosis","dosis"],["m-via","via"],["m-frec","frecuencia"],["m-dur","duracion"],["m-cant","cantidad"],["m-ind","indicaciones"]];
+async function cargarMed(){
+  if(!FNM){FNM=[];try{FNM=(await (await fetch("/medicamentos-fnm.json")).json()).medicamentos||[]}catch(e){}}
+  const box=$("#med-lista"); box.innerHTML='<p class="meta">Cargando…</p>';
+  try{MEDS=await api("/api/clinica/medicamentos")}catch(e){box.textContent=e.message;return}
+  box.innerHTML="";
+  if(!MEDS.length){box.innerHTML='<p class="meta">Aún no hay medicamentos habituales. Agrega el primero con el formulario.</p>';return}
+  const t=document.createElement("table"); t.className="t";
+  t.innerHTML="<thead><tr><th>Medicamento</th><th>Dosis</th><th>Vía</th><th>Frecuencia</th><th>Duración</th><th>Cantidad</th><th></th></tr></thead>";
+  const tb=document.createElement("tbody");
+  for(const m of MEDS){
+    const tr=document.createElement("tr"), acc=td("");
+    const e=document.createElement("button");e.type="button";e.className="linkbtn";e.textContent="Editar";e.onclick=()=>editarMed(m);
+    const q=document.createElement("button");q.type="button";q.className="linkbtn";q.textContent="Quitar";q.style.marginLeft="10px";
+    q.onclick=async()=>{if(!confirm(`¿Quitar «${m.medicamento}» de los habituales? Las recetas ya emitidas no cambian.`))return;try{await api("/api/clinica/medicamentos/"+m.id,{method:"DELETE"});toast("Medicamento quitado");cargarMed()}catch(err){toast(err.message)}};
+    acc.append(e,q);
+    const n=td(m.medicamento); if(m.indicaciones){const d=document.createElement("div");d.className="meta";d.textContent=m.indicaciones;n.append(d)}
+    tr.append(n,td(m.dosis),td(m.via),td(m.frecuencia),td(m.duracion),td(m.cantidad),acc); tb.append(tr);
+  }
+  t.append(tb); box.append(t);
+}
+function limpiarMed(){medId=null;for(const [id] of MCAMPOS)$("#"+id).value="";$("#m-guardar").textContent="Agregar";$("#m-cancelar").hidden=true;$("#m-msg").textContent=""}
+function editarMed(m){medId=m.id;for(const [id,k] of MCAMPOS)$("#"+id).value=m[k]||"";$("#m-guardar").textContent="Guardar cambios";$("#m-cancelar").hidden=false;$("#m-med").focus()}
+$("#m-cancelar").addEventListener("click",limpiarMed);
+// Búsqueda en el Formulario Nacional mientras se escribe (sin tildes ni mayúsculas)
+const sinT=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+$("#m-med").addEventListener("input",()=>{
+  const q=sinT($("#m-med").value.trim()), dl=$("#dl-fnm"); dl.innerHTML="";
+  if(q.length<2||!FNM) return;
+  for(const x of FNM.filter(x=>sinT(x).includes(q)).slice(0,20)){const o=document.createElement("option");o.value=x;dl.append(o)}
+});
+$("#med-f").addEventListener("submit",async e=>{
+  e.preventDefault(); const body={}; for(const [id,k] of MCAMPOS) body[k]=$("#"+id).value.trim();
+  try{
+    if(medId) await api("/api/clinica/medicamentos/"+medId,{method:"PUT",body}); else await api("/api/clinica/medicamentos",{method:"POST",body});
+    toast(medId?"Medicamento actualizado":"Medicamento agregado a los habituales"); limpiarMed(); cargarMed();
+  }catch(err){$("#m-msg").className="msg err";$("#m-msg").textContent=err.message}
+});
+
 /* auditoría */
 const ACC={ver_ficha:"Abrió la ficha",antecedentes:"Editó antecedentes",nueva_atencion:"Inició atención",firmar_atencion:"Firmó atención",adenda:"Agregó adenda",
   descartar_borrador:"Descartó borrador",emitir_receta:"Emitió receta",emitir_orden:"Emitió orden",emitir_certificado:"Emitió certificado",
@@ -450,7 +509,7 @@ async function cargarAud(){
 }
 $("#aud-f").addEventListener("submit",e=>{e.preventDefault();cargarAud()});
 $$(".tabs button").forEach(b=>b.addEventListener("click",()=>{$$(".tabs button").forEach(x=>x.setAttribute("aria-selected",String(x===b)));
-  $$("[data-p]").forEach(s=>s.hidden=s.dataset.p!==b.dataset.t); if(b.dataset.t==="aud")cargarAud(); if(b.dataset.t==="liq")cargarLiq()}));
+  $$("[data-p]").forEach(s=>s.hidden=s.dataset.p!==b.dataset.t); if(b.dataset.t==="aud")cargarAud(); if(b.dataset.t==="liq")cargarLiq(); if(b.dataset.t==="med")cargarMed()}));
 
 (async()=>{
   try{const yo=await api("/api/me"); if(yo.rol!=="admin"){document.querySelector(".wrap").innerHTML='<p style="padding:40px">Solo un administrador puede ver esta página. <a href="/">Volver</a></p>';return}

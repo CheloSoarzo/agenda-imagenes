@@ -63,7 +63,7 @@ table.t th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacin
 table.t td{padding:7px 8px;border-bottom:1px solid var(--line-soft);vertical-align:top}
 .vacio{color:var(--muted);font-size:14px;padding:18px 4px}
 .rx-row{border:1px solid var(--line-soft);border-radius:10px;padding:10px;display:grid;grid-template-columns:repeat(6,1fr);gap:8px;background:var(--bg)}
-.rx-row .med{grid-column:1/-2}.rx-row .x{grid-column:-2/-1;align-self:end}
+.rx-row .med{grid-column:1/-2}.rx-row .x{grid-column:-2/-1;align-self:center;display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
 .rx-row .ind{grid-column:1/-1}
 .rx-row input{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 9px;width:100%}
 @media (max-width:640px){.rx-row{grid-template-columns:1fr 1fr}}
@@ -461,15 +461,26 @@ function filaRx(i={}){
   const med=inp("r-med","Medicamento y concentración (ej. Paracetamol 500 mg)",i.medicamento,{list:"dl-med"});
   const row=el("div",{class:"rx-row"},
     el("div",{class:"med"},med),
-    el("div",{class:"x"},el("button",{type:"button",class:"linkbtn",text:"Quitar"})),
+    el("div",{class:"x"},el("button",{type:"button",class:"linkbtn hab",text:"★ Habitual",title:"Guardar este medicamento con esta posología en los habituales del centro"}),el("button",{type:"button",class:"linkbtn quitar",text:"Quitar"})),
     inp("r-dosis","Dosis",i.dosis),inp("r-via","Vía",i.via),inp("r-frec","Frecuencia",i.frecuencia),inp("r-dur","Duración",i.duracion),inp("r-cant","Cantidad",i.cantidad),
     el("div",{}),
     el("div",{class:"ind"},inp("r-ind","Indicaciones (opcional)",i.indicaciones)));
-  row.querySelector(".x button").addEventListener("click",()=>{row.remove();if(!$$(".rx-row").length)$("#rx-list").append(filaRx())});
+  row.querySelector(".x .quitar").addEventListener("click",()=>{row.remove();if(!$$(".rx-row").length)$("#rx-list").append(filaRx())});
+  // Guardar como habitual: la próxima vez, al elegirlo se llena solo con esta posología
+  row.querySelector(".x .hab").addEventListener("click",async()=>{
+    const v=c=>row.querySelector(c).value.trim();
+    const body={medicamento:v(".r-med"),dosis:v(".r-dosis"),via:v(".r-via"),frecuencia:v(".r-frec"),duracion:v(".r-dur"),cantidad:v(".r-cant"),indicaciones:v(".r-ind")};
+    if(!body.medicamento){toast("Escribe primero el medicamento");return}
+    try{
+      const lista=await api("/api/clinica/medicamentos"), ya=lista.find(x=>x.medicamento.toLowerCase()===body.medicamento.toLowerCase());
+      if(ya) await api("/api/clinica/medicamentos/"+ya.id,{method:"PUT",body}); else await api("/api/clinica/medicamentos",{method:"POST",body});
+      toast(ya?"Habitual actualizado con esta posología":"Guardado en los medicamentos habituales del centro");
+    }catch(e){toast(e.message)}
+  });
   med.addEventListener("input",()=>{
     sugerir("medicamento",med.value,"#dl-med",v=>v[0]);
     const s=SUG.medicamento.find(v=>v[0]===med.value);
-    if(s){const [,dosis,via,frec,dur]=s;const set=(c,v)=>{const x=row.querySelector(c);if(!x.value)x.value=v||""};set(".r-dosis",dosis);set(".r-via",via);set(".r-frec",frec);set(".r-dur",dur)}
+    if(s){const [,dosis,via,frec,dur,cant,ind]=s;const set=(c,v)=>{const x=row.querySelector(c);if(!x.value)x.value=v||""};set(".r-dosis",dosis);set(".r-via",via);set(".r-frec",frec);set(".r-dur",dur);set(".r-cant",cant);set(".r-ind",ind)}
   });
   return row;
 }

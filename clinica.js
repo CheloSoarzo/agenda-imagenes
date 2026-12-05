@@ -30,6 +30,11 @@ module.exports = function clinica(db, h) {
   // Montos en pesos: se ignoran puntos de miles, "$" y espacios
   const pesos = (v) => (typeof v === "number" ? Math.max(0, Math.round(v)) : Number(String(v ?? "").replace(/\D/g, "")) || 0);
   prepararEsquema();
+  // Catálogos oficiales (en public/): medicamentos del Formulario Nacional y exámenes del arancel Fonasa MLE 2026
+  const catalogo = (archivo, clave) => { try { return JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "public", archivo), "utf8"))[clave] || []; } catch { return []; } };
+  const MED_FNM = catalogo("medicamentos-fnm.json", "medicamentos");
+  const EX_FONASA = catalogo("examenes-fonasa-2026.json", "examenes")
+    .map(([cod, nombre]) => `${nombre.charAt(0)}${nombre.slice(1).toLowerCase()} (${cod})`);
   const plainAll = (a) => a.map(plain);
   const equiposBase = String(process.env.AGENDAS_EQUIPOS ?? "tc,rx,eco").split(",").map((x) => x.trim().toLowerCase())
     .filter((x, i, a) => EQUIPOS_BASE[x] && a.indexOf(x) === i);
@@ -566,28 +571,73 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
       return ["RAW", htmlDocumento(d, req), { "Content-Type": "text/html; charset=utf-8" }];
     }],
 
+    // Medicamentos habituales del centro (administrador y médicos)
+    ["GET", /^\/api\/clinica\/medicamentos$/, "sesion", async (req, u) => {
+      if (u.rol !== "admin") exigirMedico(u);
+      return [200, plainAll(db.prepare("SELECT * FROM medicamentos_centro ORDER BY medicamento").all())];
+    }],
+    ["POST", /^\/api\/clinica\/medicamentos$/, "sesion", async (req, u) => guardarMed(u, null, await leerCuerpo(req))],
+    ["PUT", /^\/api\/clinica\/medicamentos\/(\d+)$/, "sesion", async (req, u, url, m) => guardarMed(u, Number(m[1]), await leerCuerpo(req))],
+    ["DELETE", /^\/api\/clinica\/medicamentos\/(\d+)$/, "sesion", async (req, u, url, m) => {
+      if (u.rol !== "admin") exigirMedico(u);
+      if (!db.prepare("DELETE FROM medicamentos_centro WHERE id = ?").run(Number(m[1])).changes) fallo(404, "El medicamento no existe.");
+      return [200, { ok: true }];
+    }],
+
     // Sugerencias a partir de lo ya escrito en el centro (diagnósticos y medicamentos usados antes)
     ["GET", /^\/api\/clinica\/sugerencias$/, "sesion", async (req, u, url) => {
       exigirMedico(u);
-      const tipo = url.searchParams.get("tipo"), q = txt(url.searchParams.get("q"), 60).toLowerCase();
+      const tipo = url.searchParams.get("tipo");
+      // Abreviaturas de uso diario → como las nombra el arancel Fonasa
+      let q = txt(url.searchParams.get("q"), 60).toLowerCase();
+      if (tipo === "examen") q = q.replace(/^(tac|tc|scanner|escaner)\b/, "tomografía computarizada").replace(/^rx\b/, "radiografía")
+        .replace(/^eco\b/, "ecografía").replace(/^(rm|rnm)\b/, "resonancia").replace(/^glicemia\b/, "glucosa").replace(/^ecg\b/, "e.c.g.");
       const conteo = new Map();
       if (tipo === "diagnostico") {
         for (const r of db.prepare("SELECT diagnosticos FROM atenciones WHERE diagnosticos != '' ORDER BY id DESC LIMIT 3000").all())
           for (const d of json(r.diagnosticos, [])) { const k = JSON.stringify([d.codigo || "", d.nombre || ""]); conteo.set(k, (conteo.get(k) || 0) + 1); }
       } else if (tipo === "medicamento") {
+        // 1° los habituales del centro (con su posología), 2° lo ya recetado, 3° el Formulario Nacional
+        for (const m of db.prepare("SELECT * FROM medicamentos_centro ORDER BY medicamento").all())
+          conteo.set(JSON.stringify([m.medicamento, m.dosis, m.via, m.frecuencia, m.duracion, m.cantidad, m.indicaciones]), 1e6);
         for (const r of db.prepare("SELECT contenido FROM documentos WHERE tipo = 'receta' ORDER BY id DESC LIMIT 3000").all())
           for (const i of json(r.contenido, {}).items || []) {
-            const k = JSON.stringify([i.medicamento, i.dosis || "", i.via || "", i.frecuencia || "", i.duracion || ""]); conteo.set(k, (conteo.get(k) || 0) + 1); }
+            if ([...conteo.keys()].some((k) => JSON.parse(k)[0] === i.medicamento && conteo.get(k) >= 1e6)) continue;
+            const k = JSON.stringify([i.medicamento, i.dosis || "", i.via || "", i.frecuencia || "", i.duracion || "", i.cantidad || ""]); conteo.set(k, (conteo.get(k) || 0) + 1); }
+        if (q.length >= 2) for (const m of MED_FNM) { const k = JSON.stringify([m]); if (!conteo.has(k)) conteo.set(k, 0); }
       } else if (tipo === "examen") {
         for (const r of db.prepare("SELECT contenido FROM documentos WHERE tipo = 'orden' ORDER BY id DESC LIMIT 3000").all())
           for (const x of json(r.contenido, {}).examenes || []) { const k = JSON.stringify([x]); conteo.set(k, (conteo.get(k) || 0) + 1); }
-        for (const a of db.prepare("SELECT nombre FROM aranceles WHERE activo = 1 AND equipo != 'med'").all()) { const k = JSON.stringify([a.nombre]); conteo.set(k, (conteo.get(k) || 0) + 1); }
+        for (const a of db.prepare("SELECT codigo, nombre FROM aranceles WHERE activo = 1 AND equipo != 'med'").all()) {
+          const k = JSON.stringify([/^\d{7}$/.test(a.codigo) ? `${a.nombre.charAt(0)}${a.nombre.slice(1).toLowerCase()} (${a.codigo})` : a.nombre]);
+          conteo.set(k, (conteo.get(k) || 0) + 1); }
+        if (q.length >= 2) for (const x of EX_FONASA) { const k = JSON.stringify([x]); if (!conteo.has(k)) conteo.set(k, 0); }
       } else fallo(400, "Tipo no válido.");
       const lista = [...conteo].map(([k, n]) => ({ v: JSON.parse(k), n }))
-        .filter((x) => !q || x.v.join(" ").toLowerCase().includes(q)).sort((a, b) => b.n - a.n).slice(0, 12);
+        .filter((x) => { const t = sinTilde(x.v[0]); return sinTilde(q).split(/\s+/).filter(Boolean).every((p) => t.includes(p)); })
+        .map((x) => { const t = sinTilde(x.v[0]), w = sinTilde(q); return { ...x, r: !w || t.startsWith(w) ? 0 : new RegExp("(^|[\\s(+])" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(t) ? 1 : 2 }; })
+        .sort((a, b) => b.n - a.n || a.r - b.r || a.v[0].length - b.v[0].length || a.v[0].localeCompare(b.v[0], "es")).slice(0, 15);
       return [200, lista.map((x) => x.v)];
     }],
   ];
+
+  const sinTilde = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  function guardarMed(u, id, b) {
+    if (u.rol !== "admin") exigirMedico(u);
+    const m = { medicamento: txt(b.medicamento, 160), dosis: txt(b.dosis, 80), via: txt(b.via, 40), frecuencia: txt(b.frecuencia, 80),
+      duracion: txt(b.duracion, 60), cantidad: txt(b.cantidad, 60), indicaciones: txt(b.indicaciones, 300) };
+    if (!m.medicamento) fallo(400, "Escribe el medicamento y su concentración.");
+    const otro = db.prepare("SELECT id FROM medicamentos_centro WHERE lower(medicamento) = lower(?) AND id != ?").get(m.medicamento, id || 0);
+    if (otro) fallo(409, "Ese medicamento ya está en la lista: edítalo en vez de agregarlo de nuevo.");
+    if (id) {
+      if (!db.prepare(`UPDATE medicamentos_centro SET medicamento=@medicamento, dosis=@dosis, via=@via, frecuencia=@frecuencia,
+        duracion=@duracion, cantidad=@cantidad, indicaciones=@indicaciones WHERE id=@id`).run({ ...m, id }).changes) fallo(404, "El medicamento no existe.");
+      return [200, { ok: true, id }];
+    }
+    const r = db.prepare(`INSERT INTO medicamentos_centro (medicamento, dosis, via, frecuencia, duracion, cantidad, indicaciones, creado_por, creado)
+      VALUES (@medicamento,@dosis,@via,@frecuencia,@duracion,@cantidad,@indicaciones,@creado_por,@creado)`).run({ ...m, creado_por: u.id, creado: ahoraCaja() });
+    return [201, { ok: true, id: Number(r.lastInsertRowid) }];
+  }
 
   // Citas desde hoy que aún no se atienden: hay que reagendarlas o cancelarlas antes de quitar la agenda
   function citasFuturas(pid) {
@@ -844,6 +894,12 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
     // Citas dadas fuera del horario del médico con confirmación (sobrecupo)
     if (!db.prepare("PRAGMA table_info(citas)").all().some((c) => c.name === "sobrecupo"))
       db.exec("ALTER TABLE citas ADD COLUMN sobrecupo INTEGER NOT NULL DEFAULT 0");
+    // Medicamentos habituales del centro, con la posología que suelen indicar los médicos
+    db.exec(`CREATE TABLE IF NOT EXISTS medicamentos_centro (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      medicamento TEXT NOT NULL, dosis TEXT NOT NULL DEFAULT '', via TEXT NOT NULL DEFAULT '', frecuencia TEXT NOT NULL DEFAULT '',
+      duracion TEXT NOT NULL DEFAULT '', cantidad TEXT NOT NULL DEFAULT '', indicaciones TEXT NOT NULL DEFAULT '',
+      creado_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL, creado TEXT NOT NULL)`);
     // Valores de la consulta de cada profesional (el valor Fonasa depende del nivel en que está inscrito el médico)
     const colsProf = db.prepare("PRAGMA table_info(profesionales)").all().map((c) => c.name);
     for (const [col, def] of [
