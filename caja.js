@@ -170,6 +170,10 @@ function resumenCaja(desde, hasta = desde, opc = {}) {
     bonificacion: suma(validos, "bonificacion"),
     recaudado: suma(validos, "copago"),
     descuentos: suma(validos, "descuento"),
+    // Seguros complementarios: parte del copago que pagan las aseguradoras (por cobrar; no es descuento)
+    seguros: { cantidad: validos.filter((p) => p.seguro > 0).length, monto: suma(validos, "seguro") },
+    por_seguro: Object.fromEntries(Object.entries(validos.filter((p) => p.seguro > 0).reduce((o, p) => {
+      const k = p.seguro_nombre || "Sin aseguradora"; (o[k] = o[k] || { cantidad: 0, seguro: 0 }).cantidad++; o[k].seguro += p.seguro; return o; }, {}))),
     con_descuento: validos.filter((p) => p.descuento > 0).length,
     por_descuento: agrupar("descuento_motivo", validos.filter((p) => p.descuento > 0)),
     anulados: pagos.length - validos.length,

@@ -120,6 +120,10 @@ for (const [col, def] of [["codigo", "TEXT NOT NULL DEFAULT ''"], ["valor", "INT
   // segundo medio de pago (pago dividido): monto2 se paga con medio2 y el resto con medio
   if (!colsPagos.includes("medio2")) db.exec("ALTER TABLE pagos ADD COLUMN medio2 TEXT NOT NULL DEFAULT ''");
   if (!colsPagos.includes("monto2")) db.exec("ALTER TABLE pagos ADD COLUMN monto2 INTEGER NOT NULL DEFAULT 0");
+  // Seguro complementario: parte del copago que paga el seguro (lo cobra el centro a la aseguradora; no es descuento)
+  if (!colsPagos.includes("seguro")) db.exec("ALTER TABLE pagos ADD COLUMN seguro INTEGER NOT NULL DEFAULT 0");
+  if (!colsPagos.includes("seguro_nombre")) db.exec("ALTER TABLE pagos ADD COLUMN seguro_nombre TEXT NOT NULL DEFAULT ''");
+  if (!colsPagos.includes("seguro_folio")) db.exec("ALTER TABLE pagos ADD COLUMN seguro_folio TEXT NOT NULL DEFAULT ''");
   // agendas que ve el usuario (tc,rx,eco separadas por coma); vacío = todas
   const colsU = db.prepare("PRAGMA table_info(usuarios)").all().map((c) => c.name);
   if (!colsU.includes("agendas")) db.exec("ALTER TABLE usuarios ADD COLUMN agendas TEXT NOT NULL DEFAULT ''");

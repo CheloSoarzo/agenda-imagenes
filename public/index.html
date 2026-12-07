@@ -227,14 +227,27 @@
         <div class="row2">
           <div class="field" id="p-folio-f"><label for="p-folio" id="p-folio-l">Folio bono Fonasa</label><input id="p-folio" autocomplete="off" inputmode="numeric"></div>
         </div>
+        <div class="seg" id="p-seg-box">
+          <label class="p-externo"><input type="checkbox" id="p-seg">
+            <span><b>Seguro complementario</b> · el seguro del paciente paga parte del copago. El centro se lo cobra después a la aseguradora (no es descuento).</span></label>
+          <div class="row3" id="p-seg-f" hidden>
+            <div class="field"><label for="p-seg-nom">Aseguradora</label><input id="p-seg-nom" list="aseguradoras" autocomplete="off" placeholder="Ej. MetLife"></div>
+            <div class="field"><label for="p-seg-monto">Monto que paga el seguro</label><input id="p-seg-monto" inputmode="numeric" autocomplete="off" placeholder="$0"></div>
+            <div class="field"><label for="p-seg-folio">N° de folio o bono del seguro</label><input id="p-seg-folio" autocomplete="off" placeholder="Opcional"></div>
+          </div>
+          <datalist id="aseguradoras"><option value="MetLife"><option value="BICE Vida"><option value="Consorcio"><option value="Sura"><option value="Security"><option value="Chilena Consolidada"><option value="BCI Seguros"><option value="Colmena Seguros"><option value="Mapfre"><option value="Zurich"></datalist>
+        </div>
         <div class="desc">
+          <div class="row3" id="p-dex-f" hidden>
+            <div class="field" style="grid-column:1/-1"><label for="p-dex">El descuento aplica a</label><select id="p-dex"><option value="">Toda la cita</option></select></div>
+          </div>
           <div class="row3">
             <div class="field"><label for="p-dtipo">Descuento</label>
               <select id="p-dtipo"><option value="">Sin descuento</option><option value="pct">Porcentaje (%)</option><option value="monto">Monto ($)</option></select></div>
             <div class="field" id="p-dvalor-f" hidden><label for="p-dvalor" id="p-dvalor-l">Porcentaje</label><input id="p-dvalor" inputmode="decimal" autocomplete="off"></div>
             <div class="field" id="p-dmotivo-f" hidden><label for="p-dmotivo">Motivo</label><input id="p-dmotivo" list="motivos-desc" autocomplete="off" placeholder="Ej. convenio"></div>
           </div>
-          <datalist id="motivos-desc"><option value="Seguro complementario"><option value="Funcionario"><option value="Convenio"><option value="Adulto mayor"><option value="Cortesía"><option value="Paciente frecuente"><option value="Campaña"></datalist>
+          <datalist id="motivos-desc"><option value="Funcionario"><option value="Convenio"><option value="Adulto mayor"><option value="Cortesía"><option value="Paciente frecuente"><option value="Campaña"></datalist>
         </div>
         <div class="total-pagar"><div><span>Total a pagar</span><small id="p-desc-txt"></small></div><b id="p-total">$0</b></div>
         <button type="button" class="btn pay" id="cobrar">Cobrar</button>
@@ -387,6 +400,7 @@
       <div><h3>Por previsión</h3><div class="tbl" id="k-prev"></div></div>
       <div><h3>Por equipo</h3><div class="tbl" id="k-equipo"></div></div>
       <div id="k-desc-box" hidden><h3>Descuentos por motivo</h3><div class="tbl" id="k-desc"></div></div>
+      <div id="k-seg-box" hidden><h3>Seguros complementarios (por cobrar)</h3><div class="tbl" id="k-seg"></div></div>
     </div>
     <section class="k-tarjetas" id="k-tarj" hidden aria-labelledby="k-tarj-tit">
       <div class="k-tarj-cab"><h3 id="k-tarj-tit">Tarjetas · depósito estimado</h3><button type="button" class="btn noprint" id="k-tarj-cfg" hidden>Comisiones tarjetas</button></div>
@@ -1058,10 +1072,16 @@ function openCobro(c){
   $("#p-medio").value=""; $("#p-folio").value=""; $("#p-boleta").value=""; $("#p-boleta-c").value=""; $("#p-boleta-c-f").hidden=!ctr; $("#p-cheque").value=""; $("#p-cheque-f").hidden=true;
   $("#p2").hidden=true; $("#p-medio2").value=""; $("#p-monto2").value="";
   $("#p-dtipo").value=""; $("#p-dvalor").value=""; $("#p-dmotivo").value=""; $("#p-dvalor-f").hidden=true; $("#p-dmotivo-f").hidden=true;
+  $("#p-seg").checked=false; $("#p-seg-f").hidden=true; $("#p-seg-nom").value=""; $("#p-seg-monto").value=""; $("#p-seg-folio").value="";
+  // Descuento en un solo examen (cuando la cita tiene más de uno)
+  { const sel=$("#p-dex"); sel.innerHTML='<option value="">Toda la cita</option>';
+    let exs=[]; try{exs=c.examenes?JSON.parse(c.examenes):[]}catch(e){}
+    exs.forEach((l,i)=>{const o=document.createElement("option");o.value=String(i);o.textContent=`${l.nombre||l.codigo}${l.cantidad>1?" × "+l.cantidad:""} · copago ${$$(Math.max(0,(l.valor||0)-(l.bonificacion||0)))}`;sel.appendChild(o)});
+    $("#p-dex-f").hidden=true; sel.dataset.n=String(exs.length); }
   $("#anular-box").hidden=true; $("#anular-motivo").value="";
   $("#pago-hecho").hidden=!pagada; $("#pago-form").hidden=pagada||!canWrite;
   if(pagada){
-    $("#pago-info").textContent=`Pagado ${$$(c.pago_monto)} · ${c.pago_monto2>0?`${c.pago_medio} ${$$(c.pago_monto-c.pago_monto2)} + ${c.pago_medio2} ${$$(c.pago_monto2)}`:c.pago_medio}${c.pago_descuento?` · descuento ${$$(c.pago_descuento)} (${c.pago_desc_motivo})`:""}${c.pago_folio?(c.pago_bono_externo?" · BONO EXTERNO ":" · bono ")+c.pago_folio:""}${c.pago_boleta?" · boleta "+c.pago_boleta:""}${c.pago_contraste?` · contraste ${$$(c.pago_contraste)}${c.pago_boleta_contraste?" (boleta "+c.pago_boleta_contraste+")":""}`:""}${c.pago_cheque?" · cheque "+c.pago_cheque:""} · cobrado ${(c.pago_creado||"").slice(0,10).split("-").reverse().join("/")} ${(c.pago_creado||"").slice(11,16)} por ${c.pago_usuario||"—"}. Para cambiar exámenes o valores, anula el pago.`;
+    $("#pago-info").textContent=`Pagado ${$$(c.pago_monto)} · ${c.pago_monto2>0?`${c.pago_medio} ${$$(c.pago_monto-c.pago_monto2)} + ${c.pago_medio2} ${$$(c.pago_monto2)}`:c.pago_medio}${c.pago_seguro?` · seguro ${c.pago_seguro_nombre} ${$$(c.pago_seguro)}${c.pago_seguro_folio?" (folio "+c.pago_seguro_folio+")":""}`:""}${c.pago_descuento?` · descuento ${$$(c.pago_descuento)}${/ en /.test(c.pago_desc_detalle||"")?" "+c.pago_desc_detalle.replace(/^.*? en /,"en "):""} (${c.pago_desc_motivo})`:""}${c.pago_folio?(c.pago_bono_externo?" · BONO EXTERNO ":" · bono ")+c.pago_folio:""}${c.pago_boleta?" · boleta "+c.pago_boleta:""}${c.pago_contraste?` · contraste ${$$(c.pago_contraste)}${c.pago_boleta_contraste?" (boleta "+c.pago_boleta_contraste+")":""}`:""}${c.pago_cheque?" · cheque "+c.pago_cheque:""} · cobrado ${(c.pago_creado||"").slice(0,10).split("-").reverse().join("/")} ${(c.pago_creado||"").slice(11,16)} por ${c.pago_usuario||"—"}. Para cambiar exámenes o valores, anula el pago.`;
     $("#anular").hidden=!canWrite; $("#anular").classList.remove("armed"); $("#anular").textContent="Anular pago";
   }
   $("#pmsg").textContent=""; $("#pmsg").className="msg";
@@ -1078,13 +1098,14 @@ function recalcCobro(){
   const ctr=c.contraste||0;
   // Bono externo: sin copago ni descuento en caja (todo el valor es bonificación)
   $(".desc").hidden=ext; if(ext){$("#p-dtipo").value="";$("#p-dvalor-f").hidden=true;$("#p-dmotivo-f").hidden=true}
-  const cop=Math.max(0,val-bon), ds=descuentoActual(cop), total=cop-ds.monto+ctr;
+  $("#p-seg-box").hidden=ext||!(val-bon>0); if(ext){$("#p-seg").checked=false;$("#p-seg-f").hidden=true}
+  const cop=Math.max(0,val-bon), sg=seguroActual(cop), ds=descuentoActual(cop-sg.monto), total=Math.max(0,cop-sg.monto-ds.monto)+ctr;
   $("#p-ctr-monto").textContent=$$(ctr);
   $("#p-folio-f").hidden=!(bon>0);
   $("#p-folio-l").textContent=ext?"Folio del bono externo":c.prevision==="Fonasa"?"Folio bono Fonasa":"N° de bono "+(c.prevision||"");
   $("#p-total").textContent=$$(total);
-  $("#p-desc-txt").textContent=ds.error||[ext?`Bono externo: bonificación ${$$(bon)}, sin copago`:"",ds.monto?`Copago ${$$(cop)} − descuento ${$$(ds.monto)}`:"",ctr?`incluye contraste ${$$(ctr)}`:""].filter(Boolean).join(" · ");
-  $("#p-desc-txt").className=ds.error?"bad":"";
+  $("#p-desc-txt").textContent=sg.error||ds.error||[ext?`Bono externo: bonificación ${$$(bon)}, sin copago`:"",sg.monto||ds.monto?`Copago ${$$(cop)}${sg.monto?" − seguro "+$$(sg.monto):""}${ds.monto?" − descuento "+$$(ds.monto):""}`:"",ctr?`incluye contraste ${$$(ctr)}`:""].filter(Boolean).join(" · ");
+  $("#p-desc-txt").className=sg.error||ds.error?"bad":"";
   $("#cobrar").textContent=ext&&total===0?"Registrar bono externo":val?`Cobrar ${$$(total)}`:"Cobrar";
   $("#p-medio").disabled=val>0&&total===0;
   if(val>0&&total===0)$("#p-medio").value="";
@@ -1104,8 +1125,18 @@ $("#p2-quitar").addEventListener("click",()=>{$("#p2").hidden=true;$("#p-medio2"
 $("#p-monto2").addEventListener("input",recalcCobro);
 $("#p-monto2").addEventListener("blur",e=>{if(e.target.value)e.target.value=$$(pesos(e.target.value))});
 // Descuento sobre el copago: porcentaje o monto fijo
-function descuentoActual(copago){
+// Seguro complementario: lo que paga la aseguradora del copago
+function seguroActual(copago){
+  if(!$("#p-seg").checked) return {monto:0};
+  const m=pesos($("#p-seg-monto").value);
+  if(m>copago) return {monto:0,error:"Lo que paga el seguro no puede ser mayor que el copago."};
+  return {monto:m};
+}
+function descuentoActual(copagoCita){
   const tipo=$("#p-dtipo").value, raw=$("#p-dvalor").value.trim();
+  // Descuento de un solo examen: la base es el copago de ese examen
+  let copago=copagoCita, idx=$("#p-dex").value;
+  if(idx!==""){let exs=[];try{exs=JSON.parse(cobroCita.examenes||"[]")}catch(e){} const l=exs[Number(idx)]; if(l) copago=Math.min(copagoCita,Math.max(0,(l.valor||0)-(l.bonificacion||0)))}
   if(!tipo||!raw) return {monto:0};
   if(tipo==="pct"){
     const pct=Number(raw.replace("%","").replace(",","."));
@@ -1118,12 +1149,16 @@ function descuentoActual(copago){
 }
 $("#p-dtipo").addEventListener("change",()=>{
   const t=$("#p-dtipo").value;
-  $("#p-dvalor-f").hidden=!t; $("#p-dmotivo-f").hidden=!t;
+  $("#p-dvalor-f").hidden=!t; $("#p-dmotivo-f").hidden=!t; $("#p-dex-f").hidden=!t||Number($("#p-dex").dataset.n||0)<2; if(!t)$("#p-dex").value="";
   $("#p-dvalor-l").textContent=t==="pct"?"Porcentaje":"Monto";
   $("#p-dvalor").placeholder=t==="pct"?"Ej. 10":"Ej. $5.000"; $("#p-dvalor").value="";
   recalcCobro(); if(t) $("#p-dvalor").focus();
 });
 $("#p-dvalor").addEventListener("input",()=>recalcCobro());
+$("#p-dex").addEventListener("change",()=>recalcCobro());
+$("#p-seg").addEventListener("change",()=>{$("#p-seg-f").hidden=!$("#p-seg").checked;recalcCobro();if($("#p-seg").checked)$("#p-seg-nom").focus()});
+$("#p-seg-monto").addEventListener("input",()=>recalcCobro());
+$("#p-seg-monto").addEventListener("blur",e=>{if(e.target.value)e.target.value=$$(pesos(e.target.value))});
 $("#p-dvalor").addEventListener("blur",e=>{if($("#p-dtipo").value==="monto"&&e.target.value)e.target.value=$$(pesos(e.target.value))});
 
 $("#f-prevision").addEventListener("change",()=>recalcular(true));
@@ -1322,10 +1357,13 @@ $("#ir-cobro").addEventListener("click",async()=>{
 $("#cobrar").addEventListener("click",async()=>{
   const c=cobroCita, msg=$("#pmsg"); msg.className="msg err";
   const ext=$("#p-externo").checked&&c.prevision==="Fonasa";
-  const copago=ext?0:c.valor-c.bonificacion, ds=descuentoActual(Math.max(0,copago)), total=copago-ds.monto+(c.contraste||0);
+  const copago=ext?0:c.valor-c.bonificacion, sg=seguroActual(Math.max(0,copago)), ds=descuentoActual(Math.max(0,copago-sg.monto)), total=Math.max(0,copago-sg.monto-ds.monto)+(c.contraste||0);
   let err="";
   if(!c.valor) err="La cita no tiene exámenes con valor. Usa \"Editar cita\" para agregarlos.";
   else if(!c.prevision) err="La cita no tiene previsión. Usa \"Editar cita\" para indicarla.";
+  else if(sg.error) err=sg.error;
+  else if($("#p-seg").checked&&!ext&&!pesos($("#p-seg-monto").value)) err="Escribe el monto que paga el seguro (o desmarca «Seguro complementario»).";
+  else if($("#p-seg").checked&&!ext&&!$("#p-seg-nom").value.trim()) err="Escribe la aseguradora del seguro complementario.";
   else if(ds.error) err=ds.error;
   else if($("#p-dtipo").value&&$("#p-dvalor").value.trim()&&ds.monto>0&&!$("#p-dmotivo").value.trim()) err="Escribe el motivo del descuento.";
   else if(total>0&&!$("#p-medio").value) err="Elige el medio de pago.";
@@ -1337,7 +1375,8 @@ $("#cobrar").addEventListener("click",async()=>{
   if(err){msg.textContent=err;return}
   const btn=$("#cobrar"); btn.disabled=true;
   try{
-    const desc=ds.monto>0?{descuento_tipo:$("#p-dtipo").value,descuento_valor:$("#p-dtipo").value==="pct"?String(ds.pct):ds.monto,descuento_motivo:$("#p-dmotivo").value.trim()}:{};
+    const desc=ds.monto>0?{descuento_tipo:$("#p-dtipo").value,descuento_valor:$("#p-dtipo").value==="pct"?String(ds.pct):ds.monto,descuento_motivo:$("#p-dmotivo").value.trim(),descuento_examen:$("#p-dex").value}:{};
+    if(sg.monto>0&&!ext) Object.assign(desc,{seguro_monto:sg.monto,seguro_nombre:$("#p-seg-nom").value.trim(),seguro_folio:$("#p-seg-folio").value.trim()});
     const r=await api(`/api/citas/${c.id}/pago`,{method:"POST",body:{cheque:$("#p-cheque").value.trim(),medio:$("#p-medio").value,...(!$("#p2").hidden?{medio2:$("#p-medio2").value,monto2:pesos($("#p-monto2").value)}:{}),folio_bono:$("#p-folio").value.trim(),bono_externo:ext,boleta:$("#p-boleta").value.trim(),boleta_contraste:$("#p-boleta-c").value.trim(),...desc}});
     toast(ext?(total>0?`Bono externo registrado · contraste cobrado ${$$(total)}`:"Bono externo registrado (sin copago en caja)"):total>0?`Pago registrado: ${$$(total)}${ds.monto?" (con descuento)":""}`:"Atención registrada sin copago");
     await cargar();
@@ -1905,7 +1944,7 @@ async function abrirCaja(rango){
       tr.addEventListener("click",ir);tr.addEventListener("keydown",e=>{if(e.key==="Enter")ir()})});
   }
   $("#k-pagos-tit").textContent=d.un_dia?"Pagos del día":"Pagos del período";
-  const tiles=[["Atenciones cobradas",t.atenciones],["Valor total",$$(t.valor)],["Bonificación (bonos)",$$(t.bonificacion)],["Descuentos",$$(t.descuentos||0)],["Recaudado en caja",$$(t.recaudado)]];
+  const tiles=[["Atenciones cobradas",t.atenciones],["Valor total",$$(t.valor)],["Bonificación (bonos)",$$(t.bonificacion)],...(t.seguros?.monto?[["Seguros (por cobrar)",$$(t.seguros.monto)]]:[]),["Descuentos",$$(t.descuentos||0)],["Recaudado en caja",$$(t.recaudado)]];
   $("#k-tiles").innerHTML="";
   for(const [l,v] of tiles){const d2=document.createElement("div");d2.className="tile";d2.innerHTML="<span></span><b></b>";d2.children[0].textContent=l;d2.children[1].textContent=v;$("#k-tiles").appendChild(d2)}
   pintarTarjetas(t.tarjetas,d);
@@ -1913,11 +1952,14 @@ async function abrirCaja(rango){
   const pd=Object.entries(t.por_descuento||{}).map(([k,v])=>({k,...v}));
   $("#k-desc-box").hidden=!pd.length;
   if(pd.length) tabla($("#k-desc"),pd,[{t:"Motivo",f:r=>r.k},{t:"N°",n:1,f:r=>r.cantidad},{t:"Descuento",n:1,f:r=>$$(r.descuento)}]);
+  const ps=Object.entries(t.por_seguro||{}).map(([k,v])=>({k,...v}));
+  $("#k-seg-box").hidden=!ps.length;
+  if(ps.length) tabla($("#k-seg"),ps,[{t:"Aseguradora",f:r=>r.k},{t:"N°",n:1,f:r=>r.cantidad},{t:"Por cobrar",n:1,f:r=>$$(r.seguro)}]);
   tabla($("#k-pagos"),d.pagos.map(p=>({...p,_cls:p.anulado?"anulado":""})),[
     ...(d.un_dia?[]:[{t:"Fecha",f:p=>fCorta(p.fecha).slice(0,5)}]),
     {t:"Cobrado",f:p=>cobradoTxt(p)},{t:"Paciente",f:p=>p.paciente},{t:"Equipo",f:p=>EQN[p.equipo]||p.equipo},
     {t:"Examen",f:p=>(p.codigo?p.codigo+" · ":"")+p.examen},{t:"Previsión",f:p=>p.prevision},
-    {t:"Valor",n:1,f:p=>$$(p.valor)},{t:"Bonif.",n:1,f:p=>$$(p.bonificacion)},{t:"Desc.",n:1,f:p=>p.descuento?"−"+$$(p.descuento):""},{t:"Pagado",n:1,f:p=>$$(p.copago)},
+    {t:"Valor",n:1,f:p=>$$(p.valor)},{t:"Bonif.",n:1,f:p=>$$(p.bonificacion)},{t:"Seguro",n:1,f:p=>p.seguro?$$(p.seguro)+" "+(p.seguro_nombre||""):""},{t:"Desc.",n:1,f:p=>p.descuento?"−"+$$(p.descuento):""},{t:"Pagado",n:1,f:p=>$$(p.copago)},
     {t:"Medio",f:p=>p.medio_txt||p.medio},{t:"Bono / boleta",f:p=>[p.folio_bono&&"B "+p.folio_bono,p.boleta&&"Bol "+p.boleta,p.contraste>0&&("Contraste "+$$(p.contraste)+(p.boleta_contraste?" · Bol "+p.boleta_contraste:""))].filter(Boolean).join(" · ")},{t:"Cajero",f:p=>p.usuario_nombre||""},
     {t:"",f:p=>p.anulado?"Anulado: "+p.motivo_anulacion:""}]);
   if(!d.pagos.length) $("#k-pagos").innerHTML=`<tr><td class="meta">${d.un_dia?"Aún no hay pagos registrados este día.":"No hay pagos en este período."}</td></tr>`;
@@ -2136,8 +2178,8 @@ async function exportarPDF(){
   doc.text(d.un_dia?(d.cierre?`Cerrada por ${d.cierre.usuario_nombre||"-"} a las ${d.cierre.creado.slice(11,16)}`:"Caja abierta (sin cerrar)"):`${d.por_dia.filter(x=>x.cerrada).length} de ${d.por_dia.length} días cerrados`,W-M,18,{align:"right"});
   doc.setTextColor(0);
   // resumen
-  const tiles=[["Atenciones cobradas",String(t.atenciones)],["Valor total",$$(t.valor)],["Bonificación (bonos)",$$(t.bonificacion)],["Descuentos",$$(t.descuentos||0)],["Recaudado en caja",$$(t.recaudado)]];
-  const tw=(W-2*M-12)/5, ult=tiles.length-1;
+  const tiles=[["Atenciones cobradas",String(t.atenciones)],["Valor total",$$(t.valor)],["Bonificación (bonos)",$$(t.bonificacion)],...(t.seguros?.monto?[["Seguros (por cobrar)",$$(t.seguros.monto)]]:[]),["Descuentos",$$(t.descuentos||0)],["Recaudado en caja",$$(t.recaudado)]];
+  const tw=(W-2*M-3*(tiles.length-1))/tiles.length, ult=tiles.length-1;
   tiles.forEach(([l,v],i)=>{const x=M+i*(tw+3);
     doc.setFillColor(i===ult?30:238,i===ult?40:241,i===ult?50:244); doc.roundedRect(x,30,tw,18,2,2,"F");
     doc.setTextColor(i===ult?220:100); doc.setFontSize(8); doc.text(l.toUpperCase(),x+4,36);
@@ -2147,7 +2189,8 @@ async function exportarPDF(){
   const cab={fillColor:[31,95,139],textColor:255,fontStyle:"bold"};
   const money=r=>r.map((c,i)=>i>=2&&typeof c==="number"?$$(c):c);
   const grupos=[["Por medio de pago",filasGrupo(t.por_medio)],["Por previsión",filasGrupo(t.por_prevision)],["Por equipo",filasGrupo(t.por_equipo,k=>EQN[k]||k)]];
-  const descFilas=Object.entries(t.por_descuento||{}).map(([k,v])=>[k,v.cantidad,$$(v.descuento)]);
+  const descFilas=[...Object.entries(t.por_descuento||{}).map(([k,v])=>[k,v.cantidad,$$(v.descuento)]),
+    ...Object.entries(t.por_seguro||{}).map(([k,v])=>["Seguro "+k+" (por cobrar)",v.cantidad,$$(v.seguro)])];
   const nG=grupos.length+(descFilas.length?1:0), gw=(W-2*M-4*(nG-1))/nG; let yMax=56;
   grupos.forEach(([tit,filas],i)=>{
     const x=M+i*(gw+4);
@@ -2159,7 +2202,7 @@ async function exportarPDF(){
   });
   if(descFilas.length){
     const x=M+grupos.length*(gw+4);
-    doc.setFontSize(10); doc.setFont("helvetica","bold"); doc.text("Descuentos por motivo",x,56); doc.setFont("helvetica","normal");
+    doc.setFontSize(10); doc.setFont("helvetica","bold"); doc.text(Object.keys(t.por_seguro||{}).length?"Descuentos y seguros":"Descuentos por motivo",x,56); doc.setFont("helvetica","normal");
     doc.autoTable({startY:58,margin:{left:x},tableWidth:gw,styles:estilo,headStyles:cab,head:[["Motivo","N°","Descuento"]],body:descFilas,
       columnStyles:{1:{halign:"right"},2:{halign:"right"}}});
     yMax=Math.max(yMax,doc.lastAutoTable.finalY);
@@ -2245,19 +2288,24 @@ async function exportarExcel(){
     res.push(["Descuentos por motivo"]); res.push(["","N°","Descuento"]);
     for(const [k,v] of pdesc){filasGrupoIdx.add(res.length);res.push([k,v.cantidad,v.descuento])}
   }
+  const pseg=Object.entries(t.por_seguro||{});
+  if(pseg.length){
+    res.push([]); res.push(["Seguros complementarios (por cobrar)"]); res.push(["","N°","Por cobrar"]);
+    for(const [k,v] of pseg){filasGrupoIdx.add(res.length);res.push([k,v.cantidad,v.seguro])}
+  }
   const ws1=XLSX.utils.aoa_to_sheet(res);
   for(const r of filasMoneda){const ref=XLSX.utils.encode_cell({r,c:1});if(ws1[ref]&&typeof ws1[ref].v==="number")ws1[ref].z=FMT}
   res.forEach((fila,r)=>{if(filasGrupoIdx.has(r))for(let col=2;col<fila.length;col++){const ref=XLSX.utils.encode_cell({r,c:col});if(ws1[ref]&&typeof ws1[ref].v==="number")ws1[ref].z=FMT}});
   ws1["!cols"]=[{wch:24},{wch:34},{wch:14},{wch:14},{wch:14}];
   XLSX.utils.book_append_sheet(wb,ws1,"Resumen");
   // Hoja Pagos
-  const cab=["Fecha","Cobrado","Paciente","RUT","Equipo","Código","Examen","Previsión","Valor","Bonificación","Descuento","Motivo descuento","Pagado","Medio","Folio bono","Boleta","Cajero","Estado","Motivo anulación"];
+  const cab=["Fecha","Cobrado","Paciente","RUT","Equipo","Código","Examen","Previsión","Valor","Bonificación","Descuento","Motivo descuento","Pagado","Medio","Folio bono","Boleta","Cajero","Estado","Motivo anulación","Seguro","Aseguradora","Folio seguro"];
   const filas=d.pagos.map(p=>[fechaCorta(p.fecha),cobradoTxt(p),p.paciente,p.rut,EQN[p.equipo]||p.equipo,p.codigo,p.examen,p.prevision,
-    p.valor,p.bonificacion,p.descuento||0,p.descuento_motivo||"",p.copago,p.medio_txt||p.medio,p.folio_bono,p.boleta||"",p.usuario_nombre||"",p.anulado?"Anulado":"OK",p.motivo_anulacion||""]);
+    p.valor,p.bonificacion,p.descuento||0,p.descuento_motivo||"",p.copago,p.medio_txt||p.medio,p.folio_bono,p.boleta||"",p.usuario_nombre||"",p.anulado?"Anulado":"OK",p.motivo_anulacion||"",p.seguro||0,p.seguro_nombre||"",p.seguro_folio||""]);
   const validos=d.pagos.filter(p=>!p.anulado);
   filas.push([]); filas.push(["","","Total (sin anulados)","","","","","",t.valor,t.bonificacion,t.descuentos||0,"",t.recaudado]);
   const ws2=XLSX.utils.aoa_to_sheet([cab,...filas]);
-  for(let r=1;r<=filas.length;r++)for(const col of [8,9,10,12]){const ref=XLSX.utils.encode_cell({r,c:col});if(ws2[ref]&&typeof ws2[ref].v==="number")ws2[ref].z=FMT}
+  for(let r=1;r<=filas.length;r++)for(const col of [8,9,10,12,19]){const ref=XLSX.utils.encode_cell({r,c:col});if(ws2[ref]&&typeof ws2[ref].v==="number")ws2[ref].z=FMT}
   ws2["!cols"]=[{wch:11},{wch:7},{wch:24},{wch:13},{wch:7},{wch:9},{wch:46},{wch:11},{wch:11},{wch:12},{wch:11},{wch:20},{wch:11},{wch:13},{wch:11},{wch:11},{wch:18},{wch:9},{wch:28}];
   ws2["!autofilter"]={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:Math.max(1,d.pagos.length),c:cab.length-1}})};
   XLSX.utils.book_append_sheet(wb,ws2,"Pagos");

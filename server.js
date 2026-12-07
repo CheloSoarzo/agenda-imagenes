@@ -296,7 +296,7 @@ const filtroAgendas = (u, alias = "c") => { const a = agendasDe(u); return a.len
 // Valor del medio de contraste (se cobra aparte del examen). Se puede cambiar con la variable CONTRASTE_VALOR.
 const CONTRASTE_VALOR = Math.max(0, Math.round(Number(process.env.CONTRASTE_VALOR) || 25000));
 const CAMPOS_DINERO = ["pago_contraste", "pago_boleta_contraste", "valor", "bonificacion", "copago", "pago_medio", "pago_monto", "pago_folio", "pago_descuento",
-  "pago_desc_motivo", "pago_boleta", "pago_medio2", "pago_monto2", "pago_cheque", "pago_bono_externo"];
+  "pago_desc_motivo", "pago_desc_detalle", "pago_boleta", "pago_medio2", "pago_monto2", "pago_cheque", "pago_bono_externo", "pago_seguro", "pago_seguro_nombre", "pago_seguro_folio"];
 function paraUsuario(c, u) {
   if (!c || !SIN_ESCRITURA.includes(u?.rol)) return c;
   const x = { ...c };
@@ -307,7 +307,8 @@ function paraUsuario(c, u) {
 const SELECT_CITA = `SELECT c.*, uc.nombre AS creado_por_nombre, ua.nombre AS actualizado_por_nombre,
   (SELECT COUNT(*) FROM adjuntos a WHERE a.cita_id = c.id) AS adjuntos,
   p.id AS pago_id, p.medio AS pago_medio, p.copago AS pago_monto, p.medio2 AS pago_medio2, p.monto2 AS pago_monto2, p.folio_bono AS pago_folio, p.bono_externo AS pago_bono_externo, p.fecha AS pago_fecha,
-  p.descuento AS pago_descuento, p.descuento_motivo AS pago_desc_motivo, p.boleta AS pago_boleta, p.cheque AS pago_cheque,
+  p.descuento AS pago_descuento, p.descuento_motivo AS pago_desc_motivo, p.descuento_detalle AS pago_desc_detalle, p.boleta AS pago_boleta, p.cheque AS pago_cheque,
+  p.seguro AS pago_seguro, p.seguro_nombre AS pago_seguro_nombre, p.seguro_folio AS pago_seguro_folio,
   p.contraste AS pago_contraste, p.boleta_contraste AS pago_boleta_contraste,
   p.creado AS pago_creado, up.nombre AS pago_usuario
   FROM citas c LEFT JOIN usuarios uc ON uc.id = c.creado_por LEFT JOIN usuarios ua ON ua.id = c.actualizado_por
@@ -672,26 +673,38 @@ const rutas = [
     // El pago se registra en la caja del día agendado (no en el día en que se cobra)
     const fecha = c.fecha;
     if (cajaCerrada(fecha, c.equipo)) fallo(409, `La caja del ${fechaCL(fecha)} ya está cerrada. Un administrador debe reabrirla para registrar pagos.`);
-    // Descuento sobre el copago del paciente (la bonificación del bono no cambia)
+    // Seguro complementario: parte del copago que paga el seguro del paciente (el centro se la cobra a la aseguradora)
+    const seguro = entero(b.seguro_monto), seguroNombre = seguro ? txt(b.seguro_nombre, 80) : "", seguroFolio = seguro ? txt(b.seguro_folio, 40) : "";
+    if (seguro < 0 || seguro > c.copago) fallo(400, "Lo que paga el seguro no puede ser mayor que el copago.");
+    if (seguro > 0 && !seguroNombre) fallo(400, "Escribe la aseguradora del seguro complementario.");
+    // Descuento sobre el copago del paciente (la bonificación del bono no cambia): de toda la cita o de un solo examen
     const tipoDesc = txt(b.descuento_tipo, 10), motivoDesc = txt(b.descuento_motivo, 120);
+    let lineasC = []; try { lineasC = c.examenes ? JSON.parse(c.examenes) : []; } catch { lineasC = []; }
+    const idxEx = b.descuento_examen === "" || b.descuento_examen == null ? -1 : Number(b.descuento_examen);
+    const lineaDesc = idxEx >= 0 ? lineasC[idxEx] : null;
+    if (idxEx >= 0 && !lineaDesc) fallo(400, "El examen del descuento no es parte de esta cita.");
+    // Base del descuento: el copago de ese examen, o el copago de la cita menos lo que paga el seguro
+    const baseDesc = lineaDesc ? Math.max(0, (lineaDesc.valor || 0) - (lineaDesc.bonificacion || 0)) : c.copago - seguro;
     let descuento = 0, detalle = "";
     if (tipoDesc === "pct") {
       const pct = Math.min(100, Math.max(0, Number(String(b.descuento_valor ?? "").replace(",", ".")) || 0));
-      descuento = Math.round(c.copago * pct / 100); detalle = `${String(pct).replace(".", ",")}%`;
+      descuento = Math.round(baseDesc * pct / 100); detalle = `${String(pct).replace(".", ",")}%`;
     } else if (tipoDesc === "monto") {
       descuento = entero(b.descuento_valor); detalle = "monto";
     } else if (tipoDesc) fallo(400, "Tipo de descuento no válido.");
-    if (descuento < 0 || descuento > c.copago) fallo(400, "El descuento no puede ser mayor que el copago.");
+    if (descuento < 0 || descuento > baseDesc) fallo(400, lineaDesc ? "El descuento no puede ser mayor que el copago de ese examen." : "El descuento no puede ser mayor que el copago.");
+    if (descuento + seguro > c.copago) fallo(400, "El seguro más el descuento no pueden superar el copago.");
     if (descuento > 0 && !motivoDesc) fallo(400, "Escribe el motivo del descuento.");
     if (!descuento) detalle = "";
+    else if (lineaDesc) detalle += ` en ${lineaDesc.nombre || lineaDesc.codigo}`.slice(0, 160);
     // Bono externo (solo Fonasa): el paciente compró el bono directo en Fonasa y pagó ahí su copago.
     // Aquí no se cobra el examen: todo su valor pasa a bonificación (se le cobra a Fonasa). El contraste sí se cobra.
     const externo = b.bono_externo === true;
     if (externo && c.prevision !== "Fonasa") fallo(400, "«Bono externo» es solo para pacientes Fonasa.");
-    if (externo && descuento) fallo(400, "Con bono externo no hay copago en caja: no corresponde descuento.");
+    if (externo && (descuento || seguro)) fallo(400, "Con bono externo no hay copago en caja: no corresponde descuento ni seguro.");
     const bonificacion = externo ? c.valor : c.bonificacion;
     const contraste = c.contraste || 0;                  // medio de contraste: aparte del examen, sin descuento ni bonificación
-    const aPagar = externo ? contraste : c.copago - descuento + contraste;
+    const aPagar = externo ? contraste : c.copago - seguro - descuento + contraste;
     const medio = aPagar === 0 ? (externo ? "Bono externo" : "Sin copago") : txt(b.medio, 20);
     if (!MEDIOS.includes(medio) && medio !== "Bono externo") fallo(400, "Elige el medio de pago.");
     // Segundo medio de pago (opcional): monto2 con medio2, el resto con el primero
@@ -707,17 +720,18 @@ const rutas = [
     if ((medio === "Cheque" || medio2 === "Cheque") && !cheque) fallo(400, "Escribe el número del cheque y el banco.");
     if (c.prevision === "Fonasa" && (c.bonificacion > 0 || externo) && !folio) fallo(400, externo ? "Ingresa el folio del bono externo (el que trae el paciente)." : "Ingresa el folio del bono Fonasa.");
     db.prepare(`INSERT INTO pagos (cita_id, fecha, paciente, rut, equipo, codigo, examen, prevision, valor, bonificacion, copago, medio, folio_bono, usuario_id, creado,
-      descuento, descuento_motivo, descuento_detalle, examenes, boleta, medio2, monto2, cheque, contraste, boleta_contraste, bono_externo)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, fecha, c.paciente, c.rut, c.equipo, c.codigo, c.examen, c.prevision,
+      descuento, descuento_motivo, descuento_detalle, examenes, boleta, medio2, monto2, cheque, contraste, boleta_contraste, bono_externo,
+      seguro, seguro_nombre, seguro_folio)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, fecha, c.paciente, c.rut, c.equipo, c.codigo, c.examen, c.prevision,
       c.valor, bonificacion, aPagar, medio, folio, u.id, ahoraCaja(), descuento, descuento ? motivoDesc : "", detalle, c.examenes || "", boleta,
-      medio2, monto2, cheque, contraste, boletaContraste, externo ? 1 : 0);
+      medio2, monto2, cheque, contraste, boletaContraste, externo ? 1 : 0, seguro, seguroNombre, seguroFolio);
     if (["agendado", "confirmado"].includes(c.estado)) db.prepare("UPDATE citas SET estado = 'llego' WHERE id = ?").run(id);
     marcarLlegada(id);
     // Clave para ver el examen en línea: se crea al pagar (solo la primera vez que viene el paciente)
     // (las consultas médicas no van al PACS ni crean clave del portal de exámenes)
     const portal = integ.activa && !clin.esConsulta(c.equipo) ? { ...integ.asegurarClave(c.rut, u.id), url: integ.portalUrl } : null;
     integ.avisar(id);
-    auditar(req, u, "cobro", { cita: id, detalle: (externo ? `BONO EXTERNO (folio ${folio}, bonificación $${Number(bonificacion).toLocaleString("es-CL")}) · ` : "") + `$${Number(aPagar).toLocaleString("es-CL")} · ${medio}${medio2 ? ` + ${medio2} $${Number(monto2).toLocaleString("es-CL")}` : ""}${descuento ? ` · descuento $${Number(descuento).toLocaleString("es-CL")} (${motivoDesc})` : ""}${boleta ? " · boleta " + boleta : ""}` });
+    auditar(req, u, "cobro", { cita: id, detalle: (externo ? `BONO EXTERNO (folio ${folio}, bonificación $${Number(bonificacion).toLocaleString("es-CL")}) · ` : "") + `$${Number(aPagar).toLocaleString("es-CL")} · ${medio}${medio2 ? ` + ${medio2} $${Number(monto2).toLocaleString("es-CL")}` : ""}${seguro ? ` · seguro ${seguroNombre} $${Number(seguro).toLocaleString("es-CL")}${seguroFolio ? " (folio " + seguroFolio + ")" : ""}` : ""}${descuento ? ` · descuento $${Number(descuento).toLocaleString("es-CL")} ${detalle} (${motivoDesc})` : ""}${boleta ? " · boleta " + boleta : ""}` });
     return [201, { ...citaPorId(id), portal }];
   }],
 
@@ -796,13 +810,14 @@ const rutas = [
     const opc = opcCaja(url);
     const r = resumenCaja(desde, hasta, opc);
     const esc = (v) => { const t = String(v ?? ""); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
-    const filas = [["Fecha", "Hora", "Paciente", "RUT", "Equipo", "Código", "Examen", "Previsión", "Valor", "Bonificación", "Descuento", "Motivo descuento", "Pagado", "Medio", "Folio bono", "Boleta", "Cajero", "Estado"]];
+    const filas = [["Fecha", "Hora", "Paciente", "RUT", "Equipo", "Código", "Examen", "Previsión", "Valor", "Bonificación", "Descuento", "Motivo descuento", "Pagado", "Medio", "Folio bono", "Boleta", "Cajero", "Estado", "Seguro", "Aseguradora", "Folio seguro"]];
     for (const p of r.pagos) filas.push([p.fecha.split("-").reverse().join("/"), p.creado.slice(11, 16), p.paciente, p.rut, (EQN_CAJA()[p.equipo] || p.equipo.toUpperCase()), p.codigo, p.examen, p.prevision,
-      p.valor, p.bonificacion, p.descuento, p.descuento_motivo, p.copago, p.medio_txt, p.folio_bono, p.boleta, p.usuario_nombre, p.anulado ? "ANULADO: " + p.motivo_anulacion : "OK"]);
+      p.valor, p.bonificacion, p.descuento, p.descuento_motivo, p.copago, p.medio_txt, p.folio_bono, p.boleta, p.usuario_nombre, p.anulado ? "ANULADO: " + p.motivo_anulacion : "OK", p.seguro || 0, p.seguro_nombre || "", p.seguro_folio || ""]);
     filas.push([]);
     filas.push(["Total atenciones", r.totales.atenciones]);
     filas.push(["Total valor", r.totales.valor]);
     filas.push(["Total bonificación", r.totales.bonificacion]);
+    filas.push(["Total seguros complementarios (por cobrar)", r.totales.seguros.monto]);
     filas.push(["Total descuentos", r.totales.descuentos]);
     filas.push(["Total recaudado", r.totales.recaudado]);
     for (const [k, v] of Object.entries(r.totales.por_medio)) filas.push(["Recaudado " + k, v.copago]);
