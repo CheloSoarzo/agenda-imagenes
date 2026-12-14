@@ -229,7 +229,7 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
     <div class="f"><b>${esc(d.titulo)} ${esc(d.profesional)}</b><br>${esc(d.especialidad || "")}${d.prof_rut ? "<br>RUT " + esc(rutBonito(d.prof_rut)) : ""}${d.registro ? " · Reg. SIS " + esc(d.registro) : ""}
       <br><span style="color:#666;font-size:11.5px">Firmado electrónicamente el ${esc(fechaCL(d.creado))} ${esc(d.creado.slice(11, 16))}</span></div>
   </div>
-  <div class="pie">${esc(String(baseUrl(req)).replace(/^https?:\/\//, ""))} · Versión ${esc(VERSION)} · © 2026 MSC26</div>
+  <div class="pie">${esc(String(baseUrl(req)).replace(/^https?:\/\//, ""))} · Versión ${esc(VERSION)} · © 2026 Raxio by MSC26</div>
 </div></body></html>`;
   }
 
