@@ -1,17 +1,82 @@
 // Datos de ejemplo para la DEMO (DEMO_DATOS=true). Solo se cargan si la base no tiene profesionales.
 // Pacientes y médicos ficticios; las citas quedan en torno al día de hoy para que la demo siempre tenga movimiento.
+const PACIENTES = [
+  ["María González Pérez", "11.111.111-1", "1980-05-04", "+56 9 1111 1111"],
+  ["Pedro Muñoz Tapia", "22.222.222-2", "1957-11-20", "+56 9 2222 2222"],
+  ["Camila Rojas Silva", "15.432.876-9", "1999-02-14", "+56 9 3333 3333"],
+  ["Jorge Fuentes Lagos", "19.876.543-0", "1972-08-30", "+56 9 4444 4444"],
+  ["Valentina Díaz Soto", "20.345.678-6", "2015-06-09", "+56 9 5555 5555"],
+  ["Rosa Contreras Vera", "8.765.432-K", "1948-01-25", "+56 9 6666 6666"],
+];
+const diaDesde = (hoy, n) => { const d = new Date(hoy + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+
+// Citas ficticias de hoy y de los dos días siguientes. Se crean una vez por día (marca demo_citas en meta),
+// así la demo siempre muestra movimiento aunque el servidor lleve días sin reiniciarse.
+function citasDelDia(db, hoy, pSoto, pMora) {
+  const cita = db.prepare(`INSERT INTO citas (fecha, hora, duracion, equipo, paciente, rut, telefono, fecha_nac, examen, prevision, estado, codigo, valor, copago, creado_por, actualizado_por)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,1)`);
+  const mS = "m" + pSoto, mM = "m" + pMora;
+  const nueva = (f, h, eq, p, ex, prev, est, cod = "", val = 0) => {
+    const ya = db.prepare("SELECT id FROM citas WHERE fecha = ? AND hora = ? AND equipo = ? AND estado != 'cancelado'").get(f, h, eq);
+    if (ya) return Number(ya.id);
+    const [nom, rut, nac, tel] = PACIENTES[p];
+    const dur = eq === mM ? 30 : eq === mS ? 20 : 15;
+    const id = Number(cita.run(f, h, dur, eq, nom, rut, tel, nac, ex, prev, est, cod, val, val).lastInsertRowid);
+    db.prepare("UPDATE citas SET accesion = ? WHERE id = ?").run(db.accesionDe(id), id);
+    return id;
+  };
+  const dia = (n) => diaDesde(hoy, n);
+  // Hoy
+  nueva(hoy, "09:00", mS, 0, "CONSULTA MEDICINA GENERAL", "Particular", "llego", "DEMO-C1", 25000);
+  nueva(hoy, "09:20", mS, 2, "CONSULTA MEDICINA GENERAL", "Particular", "confirmado", "DEMO-C1", 25000);
+  nueva(hoy, "09:40", mS, 4, "CONSULTA MEDICINA GENERAL", "Particular", "agendado", "DEMO-C1", 25000);
+  nueva(hoy, "10:30", mS, 3, "CONSULTA MEDICINA GENERAL", "Particular", "agendado", "DEMO-C1", 25000);
+  nueva(hoy, "11:20", mS, 5, "CONSULTA MEDICINA GENERAL", "Particular", "agendado", "DEMO-C1", 25000);
+  nueva(hoy, "10:00", mM, 1, "CONSULTA MEDICINA INTERNA", "Particular", "llego", "DEMO-C2", 35000);
+  nueva(hoy, "10:30", mM, 5, "CONSULTA MEDICINA INTERNA", "Particular", "agendado", "DEMO-C2", 35000);
+  nueva(hoy, "11:30", mM, 0, "CONSULTA MEDICINA INTERNA", "Particular", "agendado", "DEMO-C2", 35000);
+  nueva(hoy, "11:00", "rx", 1, "RX DE TÓRAX AP Y LATERAL", "Fonasa", "agendado");
+  nueva(hoy, "12:00", "eco", 0, "ECO ABDOMINAL", "Fonasa", "agendado");
+  nueva(hoy, "12:30", "tc", 3, "TC DE CEREBRO", "Fonasa", "agendado");
+  // Próximos días
+  nueva(dia(1), "09:00", mS, 1, "CONTROL", "Particular", "agendado", "DEMO-C1", 25000);
+  nueva(dia(1), "11:00", mM, 0, "CONSULTA MEDICINA INTERNA", "Particular", "agendado", "DEMO-C2", 35000);
+  nueva(dia(2), "10:00", "tc", 3, "TC DE CEREBRO", "Fonasa", "agendado");
+}
+
+function refrescarCitas(db, hoyCaja) {
+  try {
+    const s = db.prepare("SELECT id FROM profesionales WHERE rut = '123456785'").get();
+    const m = db.prepare("SELECT id FROM profesionales WHERE rut = '987654325'").get();
+    if (!s || !m) return;                       // no es la base de la demo
+    const hoy = hoyCaja();
+    const marca = db.prepare("SELECT valor FROM meta WHERE clave = 'demo_citas'").get();
+    if (marca && marca.valor === hoy) return;
+    db.exec("BEGIN");
+    try {
+      citasDelDia(db, hoy, s.id, m.id);
+      db.prepare("INSERT INTO meta (clave, valor) VALUES ('demo_citas', ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor").run(hoy);
+      db.exec("COMMIT");
+      console.log(`Demo: citas de ejemplo listas para el ${hoy.split("-").reverse().join("/")}.`);
+    } catch (e) { db.exec("ROLLBACK"); throw e; }
+  } catch (e) { console.error("Demo: no se pudieron preparar las citas del día:", e.message); }
+}
+
 module.exports = function cargarDemo(db, { ahoraCaja, hoyCaja }) {
+  // Cada hora se revisa si ya hay citas de ejemplo para hoy
+  setInterval(() => refrescarCitas(db, hoyCaja), 3600 * 1000).unref();
   if (db.prepare("SELECT COUNT(*) AS n FROM profesionales").get().n > 0) {
     // Demo ya cargada antes de existir los valores por médico: se les ponen los del arancel MLE 2026 (una sola vez)
     const val = db.prepare(`UPDATE profesionales SET consulta_codigo=?, fonasa_nivel=?, fonasa_total=?, fonasa_bonif=?, particular=?, control_valor=?
       WHERE rut=? AND consulta_codigo='' AND fonasa_nivel=0 AND particular=0`);
     val.run("0101001", 2, 12930, 7250, 25000, 0, "123456785");
     val.run("0101307", 3, 19220, 11530, 35000, 15000, "987654325");
+    refrescarCitas(db, hoyCaja);
     return;
   }
   const clave = process.env.ADMIN_CLAVE || "demo12345";
   const hoy = hoyCaja();
-  const dia = (n) => { const d = new Date(hoy + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const dia = (n) => diaDesde(hoy, n);
   db.exec("BEGIN");
   try {
     const usr = db.prepare("INSERT INTO usuarios (usuario, nombre, clave_hash, rol) VALUES (?,?,?,?)");
@@ -41,14 +106,7 @@ module.exports = function cargarDemo(db, { ahoraCaja, hoyCaja }) {
     ar.run("DEMO-C1", "CONSULTA MEDICINA GENERAL", "med", 0, 0, 25000);
     ar.run("DEMO-C2", "CONSULTA MEDICINA INTERNA", "med", 0, 0, 35000);
 
-    const pacientes = [
-      ["María González Pérez", "11.111.111-1", "1980-05-04", "+56 9 1111 1111"],
-      ["Pedro Muñoz Tapia", "22.222.222-2", "1957-11-20", "+56 9 2222 2222"],
-      ["Camila Rojas Silva", "15.432.876-9", "1999-02-14", "+56 9 3333 3333"],
-      ["Jorge Fuentes Lagos", "19.876.543-0", "1972-08-30", "+56 9 4444 4444"],
-      ["Valentina Díaz Soto", "20.345.678-6", "2015-06-09", "+56 9 5555 5555"],
-      ["Rosa Contreras Vera", "8.765.432-K", "1948-01-25", "+56 9 6666 6666"],
-    ];
+    const pacientes = PACIENTES;
     const cita = db.prepare(`INSERT INTO citas (fecha, hora, duracion, equipo, paciente, rut, telefono, fecha_nac, examen, prevision, estado, codigo, valor, copago, creado_por, actualizado_por)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,1)`);
     const nueva = (f, h, eq, p, ex, prev, est, cod = "", val = 0) => {
@@ -59,19 +117,8 @@ module.exports = function cargarDemo(db, { ahoraCaja, hoyCaja }) {
       return id;
     };
     const mS = "m" + pSoto, mM = "m" + pMora;
-    // Hoy
-    nueva(hoy, "09:00", mS, 0, "CONSULTA MEDICINA GENERAL", "Particular", "llego", "DEMO-C1", 25000);
-    nueva(hoy, "09:20", mS, 2, "CONSULTA MEDICINA GENERAL", "Particular", "confirmado", "DEMO-C1", 25000);
-    nueva(hoy, "09:40", mS, 4, "CONSULTA MEDICINA GENERAL", "Particular", "agendado", "DEMO-C1", 25000);
-    nueva(hoy, "10:30", mS, 3, "CONSULTA MEDICINA GENERAL", "Particular", "agendado", "DEMO-C1", 25000);
-    nueva(hoy, "10:00", mM, 1, "CONSULTA MEDICINA INTERNA", "Particular", "llego", "DEMO-C2", 35000);
-    nueva(hoy, "10:30", mM, 5, "CONSULTA MEDICINA INTERNA", "Particular", "agendado", "DEMO-C2", 35000);
-    nueva(hoy, "11:00", "rx", 1, "RX DE TÓRAX AP Y LATERAL", "Fonasa", "agendado");
-    nueva(hoy, "12:00", "eco", 0, "ECO ABDOMINAL", "Fonasa", "agendado");
-    // Próximos días
-    nueva(dia(1), "09:00", mS, 1, "CONTROL", "Particular", "agendado", "DEMO-C1", 25000);
-    nueva(dia(1), "11:00", mM, 0, "CONSULTA MEDICINA INTERNA", "Particular", "agendado", "DEMO-C2", 35000);
-    nueva(dia(2), "10:00", "tc", 3, "TC DE CEREBRO", "Fonasa", "agendado");
+    citasDelDia(db, hoy, pSoto, pMora);
+    db.prepare("INSERT INTO meta (clave, valor) VALUES ('demo_citas', ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor").run(hoy);
     // Atención anterior de Pedro (hace 30 días) con receta y orden, para ver el historial
     const pasada = dia(-30);
     const cPasada = nueva(pasada, "10:00", mM, 1, "CONSULTA MEDICINA INTERNA", "Particular", "atendido", "DEMO-C2", 35000);

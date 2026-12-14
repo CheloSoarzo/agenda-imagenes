@@ -26,7 +26,7 @@ table.t td{padding:8px;border-bottom:1px solid var(--line-soft);vertical-align:t
 tr.off td{opacity:.55}
 .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 @media (max-width:760px){.g3{grid-template-columns:1fr}}
-.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px}
 .tabs button{all:unset;cursor:pointer;padding:8px 12px;font-weight:700;font-size:13px;color:var(--muted);border-bottom:2px solid transparent}
 .tabs button[aria-selected="true"]{color:var(--fg);border-color:var(--med)}
 .barra{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.barra .spacer{flex:1}
@@ -70,7 +70,7 @@ tr.tot td{font-weight:800;border-top:2px solid var(--line)}
   <section data-p="prof">
     <div class="card">
       <p class="meta" style="margin-top:0">Cada profesional tiene su propia agenda. Vincúlalo a un usuario para que entre a su ficha clínica: ese usuario pasa a tener el rol <b>Médico</b> y ve solo su agenda.</p>
-      <div id="lista"></div>
+      <div id="lista" style="overflow-x:auto"></div>
     </div>
     <form class="card" id="form" novalidate>
       <h2 id="f-titulo" style="margin:0 0 12px;font-size:17px">Agregar profesional</h2>

@@ -147,7 +147,8 @@ module.exports = function clinica(db, h) {
     }
     if (tipo === "orden") {
       const area = ["imagenes", "laboratorio", "otro"].includes(b.area) ? b.area : "otro";
-      const examenes = (Array.isArray(b.examenes) ? b.examenes : []).map((x) => t(x, 200)).filter(Boolean).slice(0, 40);
+      const examenes = (Array.isArray(b.examenes) ? b.examenes : [])
+        .map((x) => t(x && typeof x === "object" ? [x.nombre, x.codigo ? `(${x.codigo})` : ""].filter(Boolean).join(" ") : x, 200)).filter(Boolean).slice(0, 40);
       if (!examenes.length) fallo(400, "Agrega al menos un examen.");
       return { area, examenes, diagnostico: t(b.diagnostico, 300), indicaciones: t(b.indicaciones, 1000) };
     }
@@ -502,6 +503,13 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
       if (a.profesional_id !== prof.id || a.firmada) fallo(409, "Solo se puede descartar un borrador propio sin firmar.");
       if (db.prepare("SELECT 1 FROM documentos WHERE atencion_id = ?").get(a.id)) fallo(409, "Esta atención ya tiene documentos emitidos: fírmala en vez de descartarla.");
       db.prepare("DELETE FROM atenciones WHERE id = ?").run(a.id);
+      // Al abrir la atención la cita quedó «atendido»: si no queda ninguna otra atención de esa cita, vuelve a «llegó»
+      if (a.cita_id && !db.prepare("SELECT 1 FROM atenciones WHERE cita_id = ?").get(a.cita_id))
+{
+        db.prepare("UPDATE citas SET estado = 'llego', actualizado_por = ?, actualizado = datetime('now') WHERE id = ? AND estado = 'atendido'").run(u.id, a.cita_id);
+        // y su número del tótem de hoy vuelve a quedar abierto (el paciente sigue en el box)
+        try { db.prepare("UPDATE turnos SET estado = 'llamado', cerrado_en = '' WHERE cita_id = ? AND fecha = ? AND estado = 'atendido' AND llamado_en != ''").run(a.cita_id, hoyCaja()); } catch {}
+      }
       auditar(req, u, "descartar_borrador", a.rut, "atención " + a.id);
       return [200, { ok: true }];
     }],
@@ -603,7 +611,7 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
       // Abreviaturas de uso diario → como las nombra el arancel Fonasa
       let q = txt(url.searchParams.get("q"), 60).toLowerCase();
       if (tipo === "examen") q = q.replace(/^(tac|tc|scanner|escaner)\b/, "tomografía computarizada").replace(/^rx\b/, "radiografía")
-        .replace(/^eco\b/, "ecografía").replace(/^(rm|rnm)\b/, "resonancia").replace(/^glicemia\b/, "glucosa").replace(/^ecg\b/, "e.c.g.");
+        .replace(/^eco\b/, "ecografía").replace(/^(rm|rnm)\b/, "resonancia").replace(/^glicemia\b/, "glucosa").replace(/^ecg\b/, "e.c.g.").replace(/\bcerebro\b/, "craneo");
       const conteo = new Map();
       if (tipo === "diagnostico") {
         for (const r of db.prepare("SELECT diagnosticos FROM atenciones WHERE diagnosticos != '' ORDER BY id DESC LIMIT 3000").all())
