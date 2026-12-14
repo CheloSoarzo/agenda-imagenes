@@ -135,6 +135,31 @@ module.exports = function clinica(db, h) {
     return d;
   };
 
+  // Copia del documento para el portal del paciente (se reenvía si se anula)
+  function avisarDoc(id, req) {
+    if (!integ.encolarPortal) return;
+    if (!req && !(process.env.PUBLIC_URL || ultimaBase)) return;   // aún no se conoce la dirección pública: lo enviará portalInicial
+    const d = docDe(id);
+    if (!d) return;
+    integ.encolarPortal("doc:" + d.id, { tipo: d.tipo, rut_norm: d.rut, fecha: d.creado.slice(0, 10), hora: d.creado.slice(11, 16),
+      titulo: TIPOS_DOC[d.tipo] || "Documento", profesional: `${d.titulo || ""} ${d.profesional}`.trim(), especialidad: d.especialidad || "",
+      codigo: d.codigo, anulado: !!d.anulado, html: htmlDocumento(d, req, { publico: true, embebido: true }) });
+  }
+  // Primera vez: envía al portal las consultas y documentos que ya existían (una sola vez, cuando ya se conoce la dirección pública)
+  function portalInicial() {
+    if (!integ.activa || !integ.encolarPortal || metaGet("portal_clinica_inicial") || !(process.env.PUBLIC_URL || ultimaBase)) return;
+    for (const c of db.prepare("SELECT * FROM citas WHERE equipo LIKE 'm%' AND rut != ''").all())
+      if (integ.esConsulta(c.equipo)) integ.encolarPortal("cita:" + c.id, integ.datosConsulta(c));
+    for (const { id } of db.prepare("SELECT id FROM documentos").all()) avisarDoc(id, null);
+    db.prepare("INSERT INTO meta (clave, valor) VALUES ('portal_clinica_inicial', ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor").run(ahoraCaja());
+  }
+  if (integ.activa) {
+    setTimeout(portalInicial, 5000).unref();
+    setInterval(portalInicial, 10 * 60 * 1000).unref();
+    // Paciente con clave nueva: sus documentos se reenvían (la clave viaja con cada registro)
+    integ.portalReenviar = (rut) => { for (const { id } of db.prepare("SELECT id FROM documentos WHERE rut = ?").all(rut)) avisarDoc(id, null); };
+  }
+
   function validarContenido(tipo, b) {
     const t = (v, n) => txt(v, n);
     if (tipo === "receta") {
@@ -168,10 +193,35 @@ module.exports = function clinica(db, h) {
       if (!db.prepare("SELECT 1 FROM documentos WHERE codigo = ?").get(c)) return c.slice(0, 5) + "-" + c.slice(5);
     }
   };
-  const baseUrl = (req) => (process.env.PUBLIC_URL || `${req.headers["x-forwarded-proto"] || "http"}://${req.headers.host}`).replace(/\/+$/, "");
+  // Dirección pública de la agenda (para el enlace de verificación). Sin petición a mano (envío al portal),
+  // se usa PUBLIC_URL o la última dirección pública con que se entró a la agenda.
+  const metaGet = (k) => { try { return db.prepare("SELECT valor FROM meta WHERE clave = ?").get(k)?.valor || ""; } catch { return ""; } };
+  let ultimaBase = metaGet("url_publica");
+  function recordarBase(req) {
+    const host = String(req.headers.host || "");
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?$/i.test(host) || /^localhost|^\d+\.\d+\.\d+\.\d+/.test(host)) return;
+    const b = `${req.headers["x-forwarded-proto"] || "http"}://${host}`;
+    if (b === ultimaBase) return;
+    ultimaBase = b;
+    try { db.prepare("INSERT INTO meta (clave, valor) VALUES ('url_publica', ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor").run(b); } catch {}
+  }
+  const baseUrl = (req) => (process.env.PUBLIC_URL || (req ? `${req.headers["x-forwarded-proto"] || "http"}://${req.headers.host}` : ultimaBase)).replace(/\/+$/, "");
+  // Logo dentro del documento (para la copia que se guarda en el portal del paciente, que está en otro dominio)
+  let logoEmbebido = null;
+  function logoDataUri() {
+    if (logoEmbebido !== null) return logoEmbebido;
+    logoEmbebido = "";
+    try {
+      const f = require("path").join(__dirname, "public", LOGO.replace(/^\/+/, ""));
+      const tipo = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".svg": "image/svg+xml", ".webp": "image/webp" }[require("path").extname(f).toLowerCase()];
+      const buf = require("fs").readFileSync(f);
+      if (tipo && buf.length < 400000) logoEmbebido = `data:${tipo};base64,${buf.toString("base64")}`;
+    } catch {}
+    return logoEmbebido;
+  }
 
   // ---------- documento imprimible ----------
-  function htmlDocumento(d, req, { publico = false } = {}) {
+  function htmlDocumento(d, req, { publico = false, embebido = false } = {}) {
     const pac = datosPaciente(d.rut);
     const c = d.contenido;
     let cuerpo = "";
@@ -212,11 +262,13 @@ h1{font-size:19px;margin:20px 0 4px;letter-spacing:.3px}
 .pie{font-size:11px;color:#777;text-align:center;margin-top:18px;border-top:1px solid #ddd;padding-top:8px}
 .acc{max-width:800px;margin:16px auto 0;display:flex;gap:8px;justify-content:flex-end}
 .acc button{font:inherit;padding:8px 16px;border-radius:8px;border:1px solid #bbb;background:#fff;cursor:pointer}.acc .p{background:#1f4fd1;color:#fff;border-color:#1f4fd1}
+@media screen and (max-width:640px){.hoja{margin:0;padding:22px 18px;min-height:0;box-shadow:none}.pac{grid-template-columns:1fr}
+.firma{flex-direction:column-reverse;align-items:stretch;padding-top:28px}.firma .f{min-width:0}.ver{text-align:left}.acc{padding:0 12px}}
 @media print{body{background:#fff}.hoja{box-shadow:none;margin:0;padding:0;max-width:none;min-height:calc(100vh - 2px)}.acc{display:none}}
 </style></head><body>
 ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</button><button class="p" onclick="window.print()">Imprimir</button></div>`}
 <div class="hoja">
-  <div class="cab">${LOGO ? `<img src="${esc(LOGO)}" alt="">` : ""}<div class="c"><b>${esc(CENTRO || "Centro médico")}</b>
+  <div class="cab">${LOGO ? `<img src="${esc(embebido ? logoDataUri() || LOGO : LOGO)}" alt="">` : ""}<div class="c"><b>${esc(CENTRO || "Centro médico")}</b>
     <div class="m">${[DIRECCION, TELEFONO].filter(Boolean).map(esc).join(" · ")}</div></div></div>
   <h1>${esc(titulo.toUpperCase())}</h1>
   ${d.anulado ? `<div class="anulado">DOCUMENTO ANULADO el ${esc(fechaCL(d.anulado_en))}: ${esc(d.anulado_motivo)}</div>` : ""}
@@ -566,6 +618,7 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
       const r = db.prepare(`INSERT INTO documentos (tipo, rut, paciente, atencion_id, profesional_id, contenido, codigo, creado) VALUES (?,?,?,?,?,?,?,?)`)
         .run(b.tipo, rut, datosPaciente(rut).paciente, atencionId, prof.id, JSON.stringify(contenido), codigoNuevo(), ahoraCaja());
       auditar(req, u, "emitir_" + b.tipo, rut, "documento " + r.lastInsertRowid);
+      recordarBase(req); avisarDoc(Number(r.lastInsertRowid), req);
       return [201, docDe(Number(r.lastInsertRowid))];
     }],
 
@@ -579,6 +632,7 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
       if (!motivo) fallo(400, "Escribe el motivo de la anulación.");
       db.prepare("UPDATE documentos SET anulado = 1, anulado_motivo = ?, anulado_en = ? WHERE id = ?").run(motivo, ahoraCaja(), d.id);
       auditar(req, u, "anular_documento", d.rut, "documento " + d.id + ": " + motivo);
+      recordarBase(req); avisarDoc(d.id, req);
       return [200, docDe(d.id)];
     }],
 
@@ -938,5 +992,5 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
     ]) if (!colsProf.includes(col)) db.exec(`ALTER TABLE profesionales ADD COLUMN ${col} ${def}`);
   }
 
-  return { activo: true, rutas, agendas, esAgenda, esConsulta, esGrupoArancel, agendasDeMedico, paginaVerificar, revisarHorario, fueraDeHorario, quitarUsuarioMedico, equiposBase, arancelDe };
+  return { activo: true, recordarBase, rutas, agendas, esAgenda, esConsulta, esGrupoArancel, agendasDeMedico, paginaVerificar, revisarHorario, fueraDeHorario, quitarUsuarioMedico, equiposBase, arancelDe };
 };

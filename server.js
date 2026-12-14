@@ -1030,6 +1030,7 @@ const servidor = http.createServer(async (req, res) => {
 
   try {
     if (p.startsWith("/api/")) {
+      if (CLINICO && clin.recordarBase) clin.recordarBase(req);   // dirección pública, para los documentos del portal
       for (const [metodo, patron, nivel, manejador] of rutas) {
         const m = p.match(patron);
         if (!m || req.method !== metodo) continue;

@@ -78,6 +78,28 @@ module.exports = function integracion(db, { ahoraCaja, hoyCaja, fallo, plain }) 
       clave_hash: clave ? clave.clave_hash : "",
     };
   }
+  // ---------- portal del paciente: consultas médicas y documentos (recetas, órdenes) ----------
+  // No van a la lista de trabajo del PACS: se guardan aparte allá, solo para que el paciente los vea en el portal.
+  db.exec(`CREATE TABLE IF NOT EXISTS portal_cola (clave TEXT PRIMARY KEY, datos TEXT NOT NULL,
+    intentos INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', version INTEGER NOT NULL DEFAULT 0)`);
+  const encolarP = db.prepare(`INSERT INTO portal_cola (clave, datos, intentos, error, version) VALUES (?, ?, 0, '', 1)
+    ON CONFLICT(clave) DO UPDATE SET datos = excluded.datos, intentos = 0, error = '', version = portal_cola.version + 1`);
+  function encolarPortal(clave, datos) {
+    if (!ACTIVA) return;
+    const rut = datos.rut_norm || "";
+    const cl = rut ? db.prepare("SELECT clave_hash FROM portal_claves WHERE rut = ?").get(rut) : null;
+    encolarP.run(clave, JSON.stringify({ ...datos, clave: clave, clave_hash: cl ? cl.clave_hash : "" }));
+    enviarPronto();
+  }
+  function datosConsulta(c, eliminada = false) {
+    let p = null;
+    try { p = db.prepare("SELECT nombre, titulo, especialidad FROM profesionales WHERE id = ?").get(Number(String(c.equipo).slice(1))); } catch {}
+    return { tipo: "consulta", rut_norm: docNorm(c.rut), fecha: c.fecha, hora: c.hora || "",
+      titulo: p && p.especialidad ? "Consulta " + p.especialidad.toLowerCase() : "Consulta médica",
+      profesional: p ? `${p.titulo || ""} ${p.nombre}`.trim() : "", especialidad: p ? p.especialidad || "" : "",
+      estado: c.estado, eliminada: eliminada || c.estado === "cancelado" };
+  }
+
   const encolar = db.prepare(`INSERT INTO pacs_cola (cita_id, datos, intentos, error, version) VALUES (?, ?, 0, '', 1)
     ON CONFLICT(cita_id) DO UPDATE SET datos = excluded.datos, intentos = 0, error = '', version = pacs_cola.version + 1`);
 
@@ -85,13 +107,15 @@ module.exports = function integracion(db, { ahoraCaja, hoyCaja, fallo, plain }) 
     if (!ACTIVA) return;
     const c = db.prepare("SELECT * FROM citas WHERE id = ?").get(citaId);
     if (c && !esConsulta(c.equipo)) encolar.run(citaId, JSON.stringify(datosOrden(c)));
+    else if (c) encolarPortal("cita:" + c.id, datosConsulta(c));
     enviarPronto();
   }
   // Antes de borrar una cita: avisa al PACS que la orden ya no existe
   function avisarEliminada(citaId) {
     if (!ACTIVA) return;
     const c = db.prepare("SELECT * FROM citas WHERE id = ?").get(citaId);
-    if (!c || esConsulta(c.equipo)) return;
+    if (!c) return;
+    if (esConsulta(c.equipo)) return encolarPortal("cita:" + c.id, datosConsulta(c, true));
     encolar.run(citaId, JSON.stringify({ ...datosOrden(c), eliminada: true }));
     enviarPronto();
   }
@@ -99,9 +123,11 @@ module.exports = function integracion(db, { ahoraCaja, hoyCaja, fallo, plain }) 
   function avisarPaciente(rut) {
     if (!ACTIVA || !rut) return;
     const ids = db.prepare("SELECT id, rut FROM citas WHERE rut <> ''").all().filter((c) => docNorm(c.rut) === rut);
-    for (const { id } of ids) { const c = db.prepare("SELECT * FROM citas WHERE id = ?").get(id); if (!esConsulta(c.equipo)) encolar.run(id, JSON.stringify(datosOrden(c))); }
+    for (const { id } of ids) { const c = db.prepare("SELECT * FROM citas WHERE id = ?").get(id); if (!esConsulta(c.equipo)) encolar.run(id, JSON.stringify(datosOrden(c))); else encolarPortal("cita:" + id, datosConsulta(c)); }
+    if (portalReenviar) try { portalReenviar(rut); } catch {}
     enviarPronto();
   }
+  let portalReenviar = null;   // lo pone el módulo clínico: reenvía los documentos de un paciente
 
   async function llamar(metodo, ruta, cuerpo) {
     const r = await fetch(PACS_URL + ruta, {
@@ -134,6 +160,19 @@ module.exports = function integracion(db, { ahoraCaja, hoyCaja, fallo, plain }) 
         const del = db.prepare("DELETE FROM pacs_cola WHERE cita_id = ? AND version = ?");
         for (const f of filas) del.run(f.cita_id, f.version);
         ultimoOk = ahoraCaja(); ultimoError = "";
+      }
+      for (;;) {
+        const filas = db.prepare("SELECT clave, datos, version FROM portal_cola WHERE intentos < 1000 ORDER BY intentos, clave LIMIT 30").all();
+        if (!filas.length) break;
+        try {
+          await llamar("POST", "/api/integracion/portal", { registros: filas.map((f) => JSON.parse(f.datos)) });
+        } catch (e) {
+          const up = db.prepare("UPDATE portal_cola SET intentos = intentos + 1, error = ? WHERE clave = ?");
+          for (const f of filas) up.run(String(e.message).slice(0, 300), f.clave);
+          break;
+        }
+        const del = db.prepare("DELETE FROM portal_cola WHERE clave = ? AND version = ?");
+        for (const f of filas) del.run(f.clave, f.version);
       }
     } finally { enviando = false; }
   }
@@ -335,5 +374,5 @@ module.exports = function integracion(db, { ahoraCaja, hoyCaja, fallo, plain }) 
     return `${destino}/clinica/entrar?t=${cuerpo}.${firma}`;
   }
 
-  return { activa: ACTIVA, resincronizar, paseImagenes, portalUrl: PORTAL_URL, get pacsPublico() { return ACTIVA ? (PACS_PUBLICO || pacsDelPacs) : ""; }, avisar, avisarEliminada, asegurarClave, rutas, normRut, rutValido, docNorm };
+  return { encolarPortal, datosConsulta, esConsulta, set portalReenviar(f) { portalReenviar = f; }, activa: ACTIVA, resincronizar, paseImagenes, portalUrl: PORTAL_URL, get pacsPublico() { return ACTIVA ? (PACS_PUBLICO || pacsDelPacs) : ""; }, avisar, avisarEliminada, asegurarClave, rutas, normRut, rutValido, docNorm };
 };
