@@ -349,12 +349,14 @@ module.exports = function integracion(db, { ahoraCaja, hoyCaja, fallo, plain }) 
       if (!ACTIVA) fallo(400, "La agenda aún no está conectada al PACS.");
       const r = docNorm(c.rut);
       if (!r || !docValido(r)) return [200, { clave: null, motivo: "sin_rut" }];
+      // La hoja siempre sale con una clave que sirve: si el paciente aún no tiene, se crea; si la suya es antigua
+      // (no se puede recuperar), se crea una nueva y la anterior deja de servir.
       const fila = db.prepare("SELECT clave_cifrada FROM portal_claves WHERE rut = ?").get(r);
-      if (!fila) return [200, { clave: null, motivo: "sin_clave" }];
-      const clave = descifrar(fila.clave_cifrada);
-      if (!clave) return [200, { clave: null, motivo: "antigua" }];
+      let clave = fila ? descifrar(fila.clave_cifrada) : "", nueva = false;
+      if (!fila) { clave = asegurarClave(c.rut, u.id).clave; nueva = true; avisarPaciente(r); }
+      else if (!clave) { clave = cambiarClave(c.rut, u.id); nueva = true; }
       db.prepare("INSERT INTO portal_claves_vistas (rut, cita_id, usuario_id, visto) VALUES (?,?,?,?)").run(r, c.id, u.id, ahoraCaja());
-      return [200, { clave, portal_url: PORTAL_URL }];
+      return [200, { clave, nueva, portal_url: PORTAL_URL }];
     }],
     // Estado de la conexión con el PACS (para el administrador)
     ["GET", /^\/api\/integracion$/, "sesion", async () => {

@@ -743,9 +743,9 @@ const rutas = [
       medio2, monto2, cheque, contraste, boletaContraste, externo ? 1 : 0, seguro, seguroNombre, seguroFolio);
     if (["agendado", "confirmado"].includes(c.estado)) db.prepare("UPDATE citas SET estado = 'llego' WHERE id = ?").run(id);
     marcarLlegada(id);
-    // Clave para ver el examen en línea: se crea al pagar (solo la primera vez que viene el paciente)
-    // (las consultas médicas no van al PACS ni crean clave del portal de exámenes)
-    const portal = integ.activa && !clin.esConsulta(c.equipo) ? { ...integ.asegurarClave(c.rut, u.id), url: integ.portalUrl } : null;
+    // Clave del portal del paciente: se crea al pagar la primera vez (examen o consulta médica). Con ella ve sus exámenes,
+    // y con el módulo clínico también sus recetas, órdenes y horas médicas. La hoja de acceso se imprime en cada pago.
+    const portal = integ.activa ? { ...integ.asegurarClave(c.rut, u.id), url: integ.portalUrl } : null;
     integ.avisar(id);
     auditar(req, u, "cobro", { cita: id, detalle: (externo ? `BONO EXTERNO (folio ${folio}, bonificación $${Number(bonificacion).toLocaleString("es-CL")}) · ` : "") + `$${Number(aPagar).toLocaleString("es-CL")} · ${medio}${medio2 ? ` + ${medio2} $${Number(monto2).toLocaleString("es-CL")}` : ""}${seguro ? ` · seguro ${seguroNombre} $${Number(seguro).toLocaleString("es-CL")}${seguroFolio ? " (folio " + seguroFolio + ")" : ""}` : ""}${descuento ? ` · descuento $${Number(descuento).toLocaleString("es-CL")} ${detalle} (${motivoDesc})` : ""}${boleta ? " · boleta " + boleta : ""}` });
     return [201, { ...citaPorId(id), portal }];
