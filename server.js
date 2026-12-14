@@ -112,14 +112,19 @@ function usuarioDeSesion(req) {
   const agendas = s.rol === "admin" ? "" : s.rol === "medico" ? (clin.agendasDeMedico(s.id).join(",") || "-") : (s.agendas || "");
   return { id: s.id, usuario: s.usuario, nombre: s.nombre, rol: s.rol, agendas, paleta: s.paleta || "", tokenHash: hash };
 }
+// Freno a la fuerza bruta: 10 fallos del mismo usuario o 40 desde la misma IP en 15 minutos.
+// (En un centro todos salen por la misma IP: un límite bajo por IP bloqueaba a todo el centro.)
 const intentos = new Map();
-function frenoLogin(ip) {
-  const ahora = Date.now();
-  const r = intentos.get(ip) || { n: 0, desde: ahora };
-  if (ahora - r.desde > 15 * 60e3) { r.n = 0; r.desde = ahora; }
-  r.n++;
-  intentos.set(ip, r);
-  return r.n > 10;
+function frenado(clave, max) {
+  const r = intentos.get(clave);
+  if (!r) return false;
+  if (Date.now() - r.desde > 15 * 60e3) { intentos.delete(clave); return false; }
+  return r.n >= max;
+}
+function sumarFallo(clave) {
+  const ahora = Date.now(), r = intentos.get(clave);
+  if (!r || ahora - r.desde > 15 * 60e3) intentos.set(clave, { n: 1, desde: ahora }); else r.n++;
+  if (intentos.size > 5000) for (const [k, v] of intentos) if (ahora - v.desde > 15 * 60e3) intentos.delete(k);
 }
 const cookie = (valor, maxAge) =>
   `${COOKIE}=${valor}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${COOKIE_SECURE ? "; Secure" : ""}`;
@@ -471,16 +476,18 @@ function exigirAgenda(u, citaId) {
 const rutas = [
   ["POST", /^\/api\/login$/, "libre", async (req) => {
     const ip = ipDe(req);
-    if (frenoLogin(ip)) fallo(429, "Demasiados intentos. Espera 15 minutos.");
     const { usuario, clave } = await leerCuerpo(req);
+    const kUsuario = "u:" + String(txt(usuario, 40)).toLowerCase(), kIp = "ip:" + ip;
+    if (frenado(kUsuario, 10) || frenado(kIp, 40)) fallo(429, "Demasiados intentos. Espera 15 minutos.");
     const u = db.prepare("SELECT * FROM usuarios WHERE usuario = ? AND activo = 1").get(txt(usuario, 40));
     // El usuario «raxio» entra con la clave de proveedor del servidor (no con una clave guardada en la agenda)
     const ok = u && (u.usuario === PROVEEDOR ? claveProveedorOk(clave) : db.verificarClave(clave, u.clave_hash));
     if (!ok) {
       auditar(req, u && u.usuario !== PROVEEDOR ? u : null, "ingreso_fallido", { usuario: txt(usuario, 40), detalle: u ? "clave incorrecta" : "usuario inexistente o desactivado" });
+      sumarFallo(kUsuario); sumarFallo(kIp);
       fallo(401, "Usuario o clave incorrectos.");
     }
-    intentos.delete(ip);
+    intentos.delete(kUsuario);
     auditar(req, u, "ingreso");
     const token = crypto.randomBytes(32).toString("base64url");
     db.prepare("DELETE FROM sesiones WHERE expira < ?").run(Date.now());
