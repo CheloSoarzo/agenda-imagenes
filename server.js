@@ -16,6 +16,9 @@ const path = require("path");
 const crypto = require("crypto");
 const os = require("os");
 const db = require("./db");
+// Mayúsculas y sin acentos, para buscar «nunez» y encontrar «Núñez»
+const sinAcentos = (v) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+db.function("SIN_ACENTOS", { deterministic: true }, sinAcentos);
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
@@ -575,12 +578,18 @@ const rutas = [
     return [200, plain(p) || null];
   }],
 
+  // Buscar paciente: el nombre en cualquier orden y sin acentos («juan perez» = «PÉREZ SOTO JUAN»);
+  // el RUT con o sin puntos y guion («12345678» = «12.345.678-5»)
   ["GET", /^\/api\/buscar$/, "sesion", async (req, u, url) => {
     const q = txt(url.searchParams.get("q"), 60).replace(/[%_]/g, "");
     if (q.length < 2) return [200, []];
-    const like = "%" + q + "%";
-    return [200, plainAll(db.prepare(`${SELECT_CITA} WHERE (c.paciente LIKE ? OR c.rut LIKE ?)${filtroAgendas(u)}
-      ORDER BY c.fecha DESC, c.hora DESC LIMIT 30`).all(like, like)).map((c) => paraUsuario(c, u))];
+    const palabras = sinAcentos(q).split(/\s+/).filter(Boolean).slice(0, 6);
+    const doc = q.replace(/[^0-9kK]/g, "").toUpperCase();
+    const porNombre = palabras.map(() => "SIN_ACENTOS(c.paciente) LIKE ?").join(" AND ");
+    const porRut = doc.length >= 3 && /^[\d.\-\skK]+$/.test(q) ? " OR UPPER(REPLACE(REPLACE(REPLACE(c.rut,'.',''),'-',''),' ','')) LIKE ?" : "";
+    const params = [...palabras.map((p) => "%" + p + "%"), ...(porRut ? ["%" + doc + "%"] : [])];
+    return [200, plainAll(db.prepare(`${SELECT_CITA} WHERE ((${porNombre}) OR SIN_ACENTOS(c.rut) LIKE ?${porRut})${filtroAgendas(u)}
+      ORDER BY c.fecha DESC, c.hora DESC LIMIT 30`).all(...params.slice(0, palabras.length), "%" + sinAcentos(q) + "%", ...params.slice(palabras.length))).map((c) => paraUsuario(c, u))];
   }],
 
   ["POST", /^\/api\/citas$/, "escribir", async (req, u) => {
