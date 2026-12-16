@@ -143,15 +143,29 @@ module.exports = function clinica(db, h) {
     if (!d) return;
     integ.encolarPortal("doc:" + d.id, { tipo: d.tipo, rut_norm: d.rut, fecha: d.creado.slice(0, 10), hora: d.creado.slice(11, 16),
       titulo: TIPOS_DOC[d.tipo] || "Documento", profesional: `${d.titulo || ""} ${d.profesional}`.trim(), especialidad: d.especialidad || "",
-      codigo: d.codigo, anulado: !!d.anulado, html: htmlDocumento(d, req, { publico: true, embebido: true }) });
+      codigo: d.codigo, anulado: !!d.anulado, html: htmlDocumento(d, req, { publico: true, embebido: true }), datos: datosPdf(d, req) });
+  }
+  // Lo mismo del documento, en datos, para que el portal arme un PDF descargable (el «Imprimir» del navegador
+  // no funciona en la app instalada del celular ni en el navegador de WhatsApp)
+  function datosPdf(d, req) {
+    const pac = datosPaciente(d.rut);
+    const base = baseUrl(req);
+    return { tipo: d.tipo, titulo: TIPOS_DOC[d.tipo] || "Documento", centro: CENTRO || "Centro médico",
+      contacto: [DIRECCION, TELEFONO].filter(Boolean).join(" · "), paciente: pac.paciente, rut: pac.rut_txt,
+      edad: edad(pac.fecha_nac, d.creado.slice(0, 10)) || "", fecha: fechaCL(d.creado), contenido: d.contenido,
+      anulado: !!d.anulado, anulado_txt: d.anulado ? `el ${fechaCL(d.anulado_en)}: ${d.anulado_motivo || ""}` : "",
+      profesional: `${d.titulo || ""} ${d.profesional}`.trim(), especialidad: d.especialidad || "",
+      prof_ids: [d.prof_rut && "RUT " + rutBonito(d.prof_rut), d.registro && "Reg. SIS " + d.registro].filter(Boolean).join(" · "),
+      firmado: `${fechaCL(d.creado)} ${d.creado.slice(11, 16)}`, codigo: d.codigo, verificar: `${base}/verificar`,
+      pie: `${String(base).replace(/^https?:\/\//, "")} · Versión ${VERSION} · © 2026 Raxio by MSC26` };
   }
   // Primera vez: envía al portal las consultas y documentos que ya existían (una sola vez, cuando ya se conoce la dirección pública)
   function portalInicial() {
-    if (!integ.activa || !integ.encolarPortal || metaGet("portal_clinica_inicial") || !(process.env.PUBLIC_URL || ultimaBase)) return;
+    if (!integ.activa || !integ.encolarPortal || metaGet("portal_clinica_inicial_v2") || !(process.env.PUBLIC_URL || ultimaBase)) return;
     for (const c of db.prepare("SELECT * FROM citas WHERE equipo LIKE 'm%' AND rut != ''").all())
       if (integ.esConsulta(c.equipo)) integ.encolarPortal("cita:" + c.id, integ.datosConsulta(c));
     for (const { id } of db.prepare("SELECT id FROM documentos").all()) avisarDoc(id, null);
-    db.prepare("INSERT INTO meta (clave, valor) VALUES ('portal_clinica_inicial', ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor").run(ahoraCaja());
+    db.prepare("INSERT INTO meta (clave, valor) VALUES ('portal_clinica_inicial_v2', ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor").run(ahoraCaja());
   }
   if (integ.activa) {
     setTimeout(portalInicial, 5000).unref();
