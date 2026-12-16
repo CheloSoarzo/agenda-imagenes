@@ -108,6 +108,17 @@ tr.tot td{font-weight:800;border-top:2px solid var(--line)}
           <button type="button" class="btn" id="n-crear">Crear y elegir</button>
         </div>
       </details>
+      <fieldset class="firma-f" style="margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:10px 12px">
+        <legend style="padding:0 6px;font-weight:600">Firma del médico</legend>
+        <p class="meta" style="margin:0 0 8px">Foto o escaneo de su firma (PNG o JPG). Va sobre la línea de firma en sus recetas, órdenes de exámenes, certificados, interconsultas e indicaciones. El fondo blanco se quita solo.</p>
+        <div class="barra" style="align-items:center">
+          <div id="firma-prev" style="min-width:220px;min-height:70px;border:1px dashed var(--line);border-radius:8px;display:flex;align-items:center;justify-content:center;background:#fff;padding:6px">
+            <span class="meta" id="firma-vacia">Sin firma</span><img id="firma-img" alt="Firma del médico" style="max-width:240px;max-height:90px" hidden></div>
+          <label class="btn" style="cursor:pointer">Subir firma<input type="file" id="firma-arch" accept="image/png,image/jpeg" hidden></label>
+          <button type="button" class="btn" id="firma-quitar" hidden>Quitar firma</button>
+          <span class="meta" id="firma-msg"></span>
+        </div>
+      </fieldset>
       <div class="msg" id="msg" style="margin-top:10px"></div>
       <div class="barra" style="margin-top:10px"><button type="button" class="btn danger" id="eliminar-prof" hidden>Eliminar profesional</button><span class="spacer"></span><button type="button" class="btn" id="cancelar" hidden>Cancelar</button><button class="btn primary" id="guardar">Agregar</button></div>
     </form>
@@ -293,6 +304,7 @@ function limpiar(){
   for(const id of ["p-nombre","p-rut","p-esp","p-reg","n-usr","n-clave"]) $("#"+id).value="";
   $("#p-titulo").value="Dr."; $("#p-dur").value="20"; $("#p-act").value="1"; $("#msg").textContent=""; llenarUsuarios(""); llenarPacs(0); ponerValores(null);
   $("#hor-card").hidden=true; horProf=null; $("#eliminar-prof").hidden=true;
+  firmaNueva=null; verFirma("");
 }
 function editar(p){
   editId=p.id; $("#f-titulo").textContent="Editar "+p.nombre; $("#guardar").textContent="Guardar cambios"; $("#cancelar").hidden=false;
@@ -301,7 +313,45 @@ function editar(p){
   $("#form").scrollIntoView({behavior:"smooth"});
   $("#eliminar-prof").hidden=false;
   abrirHorario(p);
+  firmaNueva=null; verFirma("");
+  if(p.tiene_firma) api("/api/profesionales/"+p.id+"/firma").then(r=>{if(editId===p.id&&firmaNueva===null)verFirma(r.firma)}).catch(()=>{});
 }
+/* ---------- firma del médico (imagen) ---------- */
+let firmaNueva=null;   // null = sin cambios; "" = quitarla; "data:..." = nueva
+function verFirma(src,msg=""){
+  $("#firma-img").hidden=!src; $("#firma-vacia").hidden=!!src; if(src)$("#firma-img").src=src; else $("#firma-img").removeAttribute("src");
+  $("#firma-quitar").hidden=!src; $("#firma-msg").textContent=msg;
+}
+// Achica la imagen (máx. 600 × 220), quita el fondo blanco o casi blanco y la deja en PNG
+function prepararFirma(arch){
+  return new Promise((ok,mal)=>{
+    if(!/^image\/(png|jpeg)$/.test(arch.type)) return mal(new Error("La firma debe ser una imagen PNG o JPG."));
+    if(arch.size>15*1024*1024) return mal(new Error("La imagen es demasiado grande."));
+    const url=URL.createObjectURL(arch), im=new Image();
+    im.onload=()=>{
+      URL.revokeObjectURL(url);
+      // Se prueba en tamaños decrecientes hasta que pese menos de 70 KB
+      for(const [W,H] of [[600,220],[450,165],[320,120]]){
+        const k=Math.min(1,W/im.width,H/im.height), c=document.createElement("canvas");
+        c.width=Math.max(1,Math.round(im.width*k)); c.height=Math.max(1,Math.round(im.height*k));
+        const x=c.getContext("2d"); x.drawImage(im,0,0,c.width,c.height);
+        const d=x.getImageData(0,0,c.width,c.height), p=d.data;
+        for(let i=0;i<p.length;i+=4){const l=(p[i]*299+p[i+1]*587+p[i+2]*114)/1000; if(l>225)p[i+3]=0; else if(l>170)p[i+3]=Math.round(p[i+3]*(225-l)/55)}
+        x.putImageData(d,0,0);
+        const out=c.toDataURL("image/png");
+        if(out.length<=94000) return ok(out);
+      }
+      mal(new Error("La firma quedó muy pesada; usa una imagen más simple o recórtala solo a la firma."));
+    };
+    im.onerror=()=>{URL.revokeObjectURL(url);mal(new Error("No se pudo leer la imagen."))};
+    im.src=url;
+  });
+}
+$("#firma-arch").addEventListener("change",async e=>{
+  const f=e.target.files[0]; e.target.value=""; if(!f) return;
+  try{firmaNueva=await prepararFirma(f); verFirma(firmaNueva,"Falta guardar el profesional.")}catch(err){toast(err.message)}
+});
+$("#firma-quitar").addEventListener("click",()=>{firmaNueva=""; verFirma("","Se quitará al guardar.")});
 $("#cancelar").addEventListener("click",limpiar);
 // Eliminar: su agenda deja de aparecer; sus fichas, atenciones y documentos se conservan (no se borran por ley)
 $("#eliminar-prof").addEventListener("click",async()=>{
@@ -327,6 +377,8 @@ $("#form").addEventListener("submit",async e=>{
   try{
     const nuevo=!editId;
     const r=editId?await api("/api/profesionales/"+editId,{method:"PUT",body}):await api("/api/profesionales",{method:"POST",body});
+    const pid=editId||r.id;
+    if(firmaNueva!==null&&pid) await api("/api/profesionales/"+pid+"/firma",{method:"PUT",body:{firma:firmaNueva}});
     toast(nuevo?"Profesional agregado: ahora define su horario de atención":"Profesional actualizado"); limpiar(); await cargar();
     if(nuevo){const p=PROFS.find(x=>x.id===r.id);if(p){editar(p);$("#hor-card").scrollIntoView({behavior:"smooth"})}}
   }catch(err){$("#msg").className="msg err";$("#msg").textContent=err.message}

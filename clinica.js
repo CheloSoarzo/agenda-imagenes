@@ -129,7 +129,7 @@ module.exports = function clinica(db, h) {
     return a;
   };
   const docDe = (id) => {
-    const d = plain(db.prepare(`SELECT d.*, p.nombre AS profesional, p.titulo, p.especialidad, p.rut AS prof_rut, p.registro FROM documentos d
+    const d = plain(db.prepare(`SELECT d.*, p.nombre AS profesional, p.titulo, p.especialidad, p.rut AS prof_rut, p.registro, p.firma FROM documentos d
       JOIN profesionales p ON p.id = d.profesional_id WHERE d.id = ?`).get(id));
     if (d) d.contenido = json(d.contenido, {});
     return d;
@@ -156,7 +156,7 @@ module.exports = function clinica(db, h) {
       anulado: !!d.anulado, anulado_txt: d.anulado ? `el ${fechaCL(d.anulado_en)}: ${d.anulado_motivo || ""}` : "",
       profesional: `${d.titulo || ""} ${d.profesional}`.trim(), especialidad: d.especialidad || "",
       prof_ids: [d.prof_rut && "RUT " + rutBonito(d.prof_rut), d.registro && "Reg. SIS " + d.registro].filter(Boolean).join(" · "),
-      firmado: `${fechaCL(d.creado)} ${d.creado.slice(11, 16)}`, codigo: d.codigo, verificar: `${base}/verificar`,
+      firmado: `${fechaCL(d.creado)} ${d.creado.slice(11, 16)}`, codigo: d.codigo, verificar: `${base}/verificar`, firma_img: d.firma || "",
       pie: `${String(base).replace(/^https?:\/\//, "")} · Versión ${VERSION} · © 2026 Raxio by MSC26` };
   }
   // Primera vez: envía al portal las consultas y documentos que ya existían (una sola vez, cuando ya se conoce la dirección pública)
@@ -235,7 +235,7 @@ module.exports = function clinica(db, h) {
   }
 
   // ---------- documento imprimible ----------
-  function htmlDocumento(d, req, { publico = false, embebido = false } = {}) {
+  function htmlDocumento(d, req, { publico = false, embebido = false, sinFirma = false } = {}) {
     const pac = datosPaciente(d.rut);
     const c = d.contenido;
     let cuerpo = "";
@@ -270,14 +270,15 @@ h1{font-size:19px;margin:20px 0 4px;letter-spacing:.3px}
 .pac{display:grid;grid-template-columns:1fr 1fr;gap:2px 24px;margin:10px 0 16px;padding:10px 12px;background:#f6f6f6;border-radius:6px;font-size:13.5px}
 .rx{padding-left:22px}.rx li{margin:0 0 12px}.rx .ind,.nota{color:#444;font-style:italic}
 .ex li{margin:0 0 4px}.sub{font-weight:600;margin:0 0 4px}.txt{white-space:pre-wrap}
-.firma{margin-top:auto;padding-top:40px;display:flex;justify-content:space-between;align-items:flex-end;gap:20px}
-.firma .f{text-align:center;min-width:260px;border-top:1px solid #333;padding-top:6px;font-size:13px}
+.firma{margin-top:auto;padding-top:90px;display:flex;justify-content:space-between;align-items:flex-end;gap:20px}
+.firma .f{text-align:center;min-width:260px;border-top:1px solid #333;padding-top:6px;font-size:13px;position:relative}
+.firma .fi{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);max-width:240px;max-height:90px;margin-bottom:-14px}
 .ver{font-size:11.5px;color:#555;text-align:right}.ver b{font-family:ui-monospace,Menlo,monospace;font-size:13px;color:#111}
 .pie{font-size:11px;color:#777;text-align:center;margin-top:18px;border-top:1px solid #ddd;padding-top:8px}
 .acc{max-width:800px;margin:16px auto 0;display:flex;gap:8px;justify-content:flex-end}
 .acc button{font:inherit;padding:8px 16px;border-radius:8px;border:1px solid #bbb;background:#fff;cursor:pointer}.acc .p{background:#1f4fd1;color:#fff;border-color:#1f4fd1}
 @media screen and (max-width:640px){.hoja{margin:0;padding:22px 18px;min-height:0;box-shadow:none}.pac{grid-template-columns:1fr}
-.firma{flex-direction:column-reverse;align-items:stretch;padding-top:28px}.firma .f{min-width:0}.ver{text-align:left}.acc{padding:0 12px}}
+.firma{flex-direction:column-reverse;align-items:stretch;padding-top:28px}.firma .f{margin-top:80px}.firma .f{min-width:0}.ver{text-align:left}.acc{padding:0 12px}}
 @media print{body{background:#fff}.hoja{box-shadow:none;margin:0;padding:0;max-width:none;min-height:calc(100vh - 2px)}.acc{display:none}}
 </style></head><body>
 ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</button><button class="p" onclick="window.print()">Imprimir</button></div>`}
@@ -293,7 +294,7 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
   ${cuerpo}
   <div class="firma">
     <div class="ver">Verifique este documento en<br>${esc(url.replace(/\/verificar\/.*/, "/verificar"))}<br>código <b>${esc(d.codigo)}</b></div>
-    <div class="f"><b>${esc(d.titulo)} ${esc(d.profesional)}</b><br>${esc(d.especialidad || "")}${d.prof_rut ? "<br>RUT " + esc(rutBonito(d.prof_rut)) : ""}${d.registro ? " · Reg. SIS " + esc(d.registro) : ""}
+    <div class="f">${d.firma && !sinFirma ? `<img class="fi" src="${esc(d.firma)}" alt="Firma">` : ""}<b>${esc(d.titulo)} ${esc(d.profesional)}</b><br>${esc(d.especialidad || "")}${d.prof_rut ? "<br>RUT " + esc(rutBonito(d.prof_rut)) : ""}${d.registro ? " · Reg. SIS " + esc(d.registro) : ""}
       <br><span style="color:#666;font-size:11.5px">Firmado electrónicamente el ${esc(fechaCL(d.creado))} ${esc(d.creado.slice(11, 16))}</span></div>
   </div>
   <div class="pie">${esc(String(baseUrl(req)).replace(/^https?:\/\//, ""))} · Versión ${esc(VERSION)} · © 2026 Raxio by MSC26</div>
@@ -412,7 +413,25 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
     // ----- profesionales (administración) -----
     ["GET", /^\/api\/profesionales$/, "admin", async () =>
       [200, plainAll(db.prepare(`SELECT p.*, u.usuario, u.nombre AS usuario_nombre FROM profesionales p
-        LEFT JOIN usuarios u ON u.id = p.usuario_id WHERE p.eliminado = 0 ORDER BY p.activo DESC, p.nombre`).all())]],
+        LEFT JOIN usuarios u ON u.id = p.usuario_id WHERE p.eliminado = 0 ORDER BY p.activo DESC, p.nombre`).all())
+        .map(({ firma, ...p }) => ({ ...p, tiene_firma: !!firma }))]],
+    // Firma del médico (imagen): la sube el administrador y va en todo lo que el médico entrega
+    ["GET", /^\/api\/profesionales\/(\d+)\/firma$/, "admin", async (req, u, url, m) => {
+      const p = db.prepare("SELECT firma FROM profesionales WHERE id = ? AND eliminado = 0").get(Number(m[1]));
+      if (!p) fallo(404, "El profesional no existe.");
+      return [200, { firma: p.firma || "" }];
+    }],
+    ["PUT", /^\/api\/profesionales\/(\d+)\/firma$/, "admin", async (req, u, url, m) => {
+      const p = db.prepare("SELECT id, nombre FROM profesionales WHERE id = ? AND eliminado = 0").get(Number(m[1]));
+      if (!p) fallo(404, "El profesional no existe.");
+      const firma = validarFirma((await leerCuerpo(req)).firma);
+      db.prepare("UPDATE profesionales SET firma = ? WHERE id = ?").run(firma, p.id);
+      auditar(req, u, firma ? "subir_firma" : "quitar_firma", "", `profesional ${p.id} ${p.nombre}`);
+      // Las copias de sus documentos en el portal del paciente se actualizan con la firma
+      recordarBase(req);
+      for (const { id } of db.prepare("SELECT id FROM documentos WHERE profesional_id = ?").all(p.id)) avisarDoc(id, req);
+      return [200, { ok: true, tiene_firma: !!firma }];
+    }],
     // Eliminar un profesional: deja de aparecer en la agenda y en la lista; sus fichas y documentos se conservan
     ["DELETE", /^\/api\/profesionales\/(\d+)$/, "admin", async (req, u, url, m) => {
       const pid = Number(m[1]);
@@ -744,6 +763,19 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
     return profs.map((p) => `${p.titulo} ${p.nombre}`.trim());
   }
 
+  // Imagen de firma: PNG o JPG como data URI, de hasta 70 KB (la pantalla la achica antes de subirla). Vacío = quitarla.
+  function validarFirma(v) {
+    if (v === "" || v == null) return "";
+    const m = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(v));
+    if (!m) fallo(400, "La firma debe ser una imagen PNG o JPG.");
+    const buf = Buffer.from(m[2], "base64");
+    if (buf.length > 70 * 1024) fallo(413, "La imagen de la firma es demasiado grande (máximo 70 KB).");
+    const png = buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    const jpg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    if ((m[1] === "png" && !png) || (m[1] === "jpeg" && !jpg)) fallo(400, "El archivo de la firma no es una imagen válida.");
+    return `data:image/${m[1]};base64,${buf.toString("base64")}`;
+  }
+
   function guardarProf(id, b) {
     const p = {
       nombre: txt(b.nombre, 120), rut: normRut(b.rut || ""), especialidad: txt(b.especialidad, 120), registro: txt(b.registro, 40),
@@ -798,7 +830,7 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
       <body style="font:16px system-ui;max-width:520px;margin:60px auto;padding:0 20px"><h2>Documento no encontrado</h2>
       <p>Revisa el código. Si está bien escrito, este documento no fue emitido por ${esc(CENTRO || "este centro")}.</p>
       <form method="get" action="/verificar"><input name="c" placeholder="XXXXX-XXXXX" style="font:inherit;padding:8px" autocomplete="off"> <button style="font:inherit;padding:8px 14px">Verificar</button></form></body>`;
-    return htmlDocumento(docDe(d.id), req, { publico: true });
+    return htmlDocumento(docDe(d.id), req, { publico: true, sinFirma: true });
   }
 
 
@@ -1003,6 +1035,7 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
       ["particular", "INTEGER NOT NULL DEFAULT 0"],      // precio particular de la consulta
       ["control_valor", "INTEGER NOT NULL DEFAULT -1"],  // precio del control (0 = gratis, -1 = no ofrece control aparte)
       ["pacs_usuario_id", "INTEGER NOT NULL DEFAULT 0"], // su cuenta en el PACS (médico solicitante); 0 = se crea sola al ver imágenes
+      ["firma", "TEXT NOT NULL DEFAULT ''"],             // imagen de su firma (data URI PNG/JPG) que va en sus recetas, órdenes y certificados
     ]) if (!colsProf.includes(col)) db.exec(`ALTER TABLE profesionales ADD COLUMN ${col} ${def}`);
   }
 
