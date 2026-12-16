@@ -83,6 +83,8 @@ tr.tot td{font-weight:800;border-top:2px solid var(--line)}
         <div class="field"><label for="p-reg">N° registro Superintendencia</label><input id="p-reg" autocomplete="off"></div>
         <div class="field"><label for="p-dur">Minutos por consulta</label><input id="p-dur" type="number" min="5" max="240" step="5" value="20"></div>
         <div class="field"><label for="p-usr">Usuario que entra a la ficha</label><select id="p-usr"></select></div>
+        <div class="field" id="p-pacs-f" hidden style="grid-column:span 2"><label for="p-pacs">Su usuario en el PACS</label><select id="p-pacs"></select>
+          <small class="meta" style="display:block;margin-top:4px">Si el médico ya tiene cuenta en el PACS, elígela: la ficha clínica usará esa misma cuenta. Si no tiene, déjalo así y se crea sola la primera vez que vea imágenes.</small></div>
         <div class="field"><label for="p-act">Estado</label><select id="p-act"><option value="1">Activo</option><option value="0">Inactivo (sin agenda)</option></select></div>
       </div>
       <fieldset class="val">
@@ -190,7 +192,7 @@ const td=(t,cls)=>{const x=document.createElement("td");x.textContent=t??"";if(c
 const $$p=n=>"$"+Math.round(n||0).toLocaleString("es-CL");
 const pesos=v=>Number(String(v||"").replace(/\D/g,""))||0;
 const NIV=["Sin convenio","Nivel 1","Nivel 2","Nivel 3"];
-let PROFS=[], USUARIOS=[], editId=null;
+let PROFS=[], USUARIOS=[], editId=null, MEDPACS=[];
 
 async function cargar(){
   [PROFS,USUARIOS]=await Promise.all([api("/api/profesionales"),api("/api/usuarios")]);
@@ -276,16 +278,26 @@ function llenarUsuarios(sel){
   for(const u of USUARIOS.filter(u=>u.rol!=="admin"&&!ocupados.has(u.id))) s.append(o(String(u.id),`${u.nombre} (${u.usuario})${u.rol==="medico"?"":" · pasará a Médico"}`));
   s.value=actual&&[...s.options].some(x=>x.value===String(actual))?String(actual):"";
 }
+// Cuentas del PACS (médicos solicitantes) para vincular a un profesional
+async function cargarMedPacs(){try{MEDPACS=await api("/api/medicos")||[]}catch(e){MEDPACS=[]} $("#p-pacs-f").hidden=!MEDPACS.length}
+function llenarPacs(sel){
+  const s=$("#p-pacs"); s.innerHTML="";
+  const o=(v,t)=>{const x=document.createElement("option");x.value=v;x.textContent=t;return x};
+  s.append(o("0","— no tiene (se crea sola) —"));
+  const ocupados=new Set(PROFS.filter(p=>p.pacs_usuario_id&&p.id!==editId).map(p=>p.pacs_usuario_id));
+  for(const m of MEDPACS.filter(m=>!ocupados.has(m.id))) s.append(o(String(m.id),m.nombre));
+  s.value=sel&&[...s.options].some(x=>x.value===String(sel))?String(sel):"0";
+}
 function limpiar(){
   editId=null; $("#f-titulo").textContent="Agregar profesional"; $("#guardar").textContent="Agregar"; $("#cancelar").hidden=true;
   for(const id of ["p-nombre","p-rut","p-esp","p-reg","n-usr","n-clave"]) $("#"+id).value="";
-  $("#p-titulo").value="Dr."; $("#p-dur").value="20"; $("#p-act").value="1"; $("#msg").textContent=""; llenarUsuarios(""); ponerValores(null);
+  $("#p-titulo").value="Dr."; $("#p-dur").value="20"; $("#p-act").value="1"; $("#msg").textContent=""; llenarUsuarios(""); llenarPacs(0); ponerValores(null);
   $("#hor-card").hidden=true; horProf=null; $("#eliminar-prof").hidden=true;
 }
 function editar(p){
   editId=p.id; $("#f-titulo").textContent="Editar "+p.nombre; $("#guardar").textContent="Guardar cambios"; $("#cancelar").hidden=false;
   $("#p-titulo").value=p.titulo; $("#p-nombre").value=p.nombre; $("#p-rut").value=p.rut?rutTxt(p.rut):""; $("#p-esp").value=p.especialidad; $("#p-reg").value=p.registro;
-  $("#p-dur").value=String(p.duracion); $("#p-act").value=p.activo?"1":"0"; llenarUsuarios(p.usuario_id||""); $("#msg").textContent=""; ponerValores(p);
+  $("#p-dur").value=String(p.duracion); $("#p-act").value=p.activo?"1":"0"; llenarUsuarios(p.usuario_id||""); llenarPacs(p.pacs_usuario_id||0); $("#msg").textContent=""; ponerValores(p);
   $("#form").scrollIntoView({behavior:"smooth"});
   $("#eliminar-prof").hidden=false;
   abrirHorario(p);
@@ -308,7 +320,7 @@ $("#n-crear").addEventListener("click",async()=>{
 $("#form").addEventListener("submit",async e=>{
   e.preventDefault();
   const body={titulo:$("#p-titulo").value,nombre:$("#p-nombre").value,rut:$("#p-rut").value,especialidad:$("#p-esp").value,registro:$("#p-reg").value,
-    duracion:Number($("#p-dur").value),activo:$("#p-act").value==="1",usuario_id:Number($("#p-usr").value)||null,
+    duracion:Number($("#p-dur").value),activo:$("#p-act").value==="1",usuario_id:Number($("#p-usr").value)||null,pacs_usuario_id:Number($("#p-pacs").value)||0,
     consulta_codigo:$("#v-cod").value.trim(),fonasa_nivel:Number($("#v-niv").value),fonasa_total:pesos($("#v-tot").value),fonasa_bonif:pesos($("#v-bon").value),
     particular:pesos($("#v-part").value),control_valor:$("#v-ctl").value==="no"?-1:$("#v-ctl").value==="gratis"?0:pesos($("#v-ctlv").value)};
   if(body.control_valor===0&&$("#v-ctl").value==="pagado"){$("#msg").className="msg err";$("#msg").textContent="Ingresa el precio del control.";return}
@@ -513,7 +525,7 @@ $$(".tabs button").forEach(b=>b.addEventListener("click",()=>{$$(".tabs button")
 
 (async()=>{
   try{const yo=await api("/api/me"); if(yo.rol!=="admin"){document.querySelector(".wrap").innerHTML='<p style="padding:40px">Solo un administrador puede ver esta página. <a href="/">Volver</a></p>';return}
-    ponerValores(null); await cargar()}catch(e){if(e.message!=="sesion")toast(e.message)}
+    ponerValores(null); await cargar(); await cargarMedPacs(); llenarPacs(0)}catch(e){if(e.message!=="sesion")toast(e.message)}
 })();
 </script>
 <script src="/marca.js"></script>

@@ -532,6 +532,18 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
     }],
 
     // ----- documentos -----
+    // Imágenes del paciente en el PACS: pase firmado para entrar sin otra clave (solo pacientes del médico)
+    ["POST", /^\/api\/clinica\/imagenes$/, "sesion", async (req, u) => {
+      const prof = exigirMedico(u);
+      const b = await leerCuerpo(req);
+      const rut = exigirPaciente(prof, b.rut);
+      const url = integ.paseImagenes && integ.paseImagenes({ pid: prof.id, nombre: `${prof.titulo || ""} ${prof.nombre}`.trim(),
+        rut, acc: txt(b.acc, 40), pu: Number(prof.pacs_usuario_id) || 0 });
+      if (!url) fallo(503, "Este centro no tiene el PACS conectado.");
+      auditar(req, u, "ver_imagenes", rut, b.acc ? "examen " + txt(b.acc, 40) : "historial");
+      return [200, { url }];
+    }],
+
     ["POST", /^\/api\/clinica\/documentos$/, "sesion", async (req, u) => {
       const prof = exigirMedico(u);
       const b = await leerCuerpo(req);
@@ -665,6 +677,7 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
       fonasa_nivel: [0, 1, 2, 3].includes(Number(b.fonasa_nivel)) ? Number(b.fonasa_nivel) : 0,
       fonasa_total: pesos(b.fonasa_total), fonasa_bonif: pesos(b.fonasa_bonif), particular: pesos(b.particular),
       control_valor: b.control_valor === "" || b.control_valor == null || Number(b.control_valor) < 0 ? -1 : pesos(b.control_valor),
+      pacs_usuario_id: Math.max(0, Math.round(Number(b.pacs_usuario_id)) || 0),
     };
     if (!p.fonasa_nivel) { p.fonasa_total = 0; p.fonasa_bonif = 0; }
     if (p.fonasa_nivel && !p.fonasa_total) fallo(400, "Ingresa el valor total Fonasa de la consulta según el nivel del médico.");
@@ -682,19 +695,23 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
       // El usuario pasa a ser médico y ve solo su agenda
       db.prepare("UPDATE usuarios SET rol = 'medico' WHERE id = ?").run(p.usuario_id);
     }
+    if (p.pacs_usuario_id) {
+      const otro = db.prepare("SELECT nombre FROM profesionales WHERE pacs_usuario_id = ? AND id != ? AND eliminado = 0").get(p.pacs_usuario_id, id || 0);
+      if (otro) fallo(409, `Esa cuenta del PACS ya está vinculada a ${otro.nombre}.`);
+    }
     if (id) {
       const antes = db.prepare("SELECT activo FROM profesionales WHERE id = ?").get(id);
       if (antes && antes.activo && !p.activo) exigirSinCitasFuturas(id);
       const r = db.prepare(`UPDATE profesionales SET nombre=@nombre, rut=@rut, especialidad=@especialidad, registro=@registro, titulo=@titulo,
         duracion=@duracion, activo=@activo, usuario_id=@usuario_id, consulta_codigo=@consulta_codigo, fonasa_nivel=@fonasa_nivel,
-        fonasa_total=@fonasa_total, fonasa_bonif=@fonasa_bonif, particular=@particular, control_valor=@control_valor WHERE id=@id`).run({ ...p, id });
+        fonasa_total=@fonasa_total, fonasa_bonif=@fonasa_bonif, particular=@particular, control_valor=@control_valor, pacs_usuario_id=@pacs_usuario_id WHERE id=@id`).run({ ...p, id });
       if (!r.changes) fallo(404, "El profesional no existe.");
       return [200, { ok: true, id }];
     }
     const r = db.prepare(`INSERT INTO profesionales (nombre, rut, especialidad, registro, titulo, duracion, activo, usuario_id,
-      consulta_codigo, fonasa_nivel, fonasa_total, fonasa_bonif, particular, control_valor)
+      consulta_codigo, fonasa_nivel, fonasa_total, fonasa_bonif, particular, control_valor, pacs_usuario_id)
       VALUES (@nombre,@rut,@especialidad,@registro,@titulo,@duracion,@activo,@usuario_id,
-      @consulta_codigo,@fonasa_nivel,@fonasa_total,@fonasa_bonif,@particular,@control_valor)`).run(p);
+      @consulta_codigo,@fonasa_nivel,@fonasa_total,@fonasa_bonif,@particular,@control_valor,@pacs_usuario_id)`).run(p);
     return [201, { ok: true, id: Number(r.lastInsertRowid) }];
   }
 
@@ -909,6 +926,7 @@ ${publico ? "" : `<div class="acc"><button onclick="window.close()">Cerrar</butt
       ["fonasa_bonif", "INTEGER NOT NULL DEFAULT 0"],    // bonificación Fonasa según su nivel
       ["particular", "INTEGER NOT NULL DEFAULT 0"],      // precio particular de la consulta
       ["control_valor", "INTEGER NOT NULL DEFAULT -1"],  // precio del control (0 = gratis, -1 = no ofrece control aparte)
+      ["pacs_usuario_id", "INTEGER NOT NULL DEFAULT 0"], // su cuenta en el PACS (médico solicitante); 0 = se crea sola al ver imágenes
     ]) if (!colsProf.includes(col)) db.exec(`ALTER TABLE profesionales ADD COLUMN ${col} ${def}`);
   }
 

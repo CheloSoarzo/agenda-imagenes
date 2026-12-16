@@ -430,15 +430,25 @@ function pintarDocs(){
   }
   box.append(t);
 }
+// Abre el PACS con un pase firmado (sin otra clave). La pestaña se abre al tiro para que el navegador no la bloquee.
+async function verImagenes(acc){
+  const w=window.open("","_blank");
+  try{
+    const r=await api("/api/clinica/imagenes",{method:"POST",body:{rut:rutSel,acc:acc||""}});
+    if(w){w.opener=null;w.location.href=r.url}else location.href=r.url;
+  }catch(e){if(w)w.close();alert(e.message)}
+}
 function pintarExamenes(){
   const box=$("#exams"); box.innerHTML="";
-  if(!F.examenes.length){box.append(el("div",{class:"vacio",text:"Sin exámenes de imágenes en este centro."}));return}
+  if(F.pacs_publico) box.append(el("div",{style:"margin:0 0 .75rem"},el("button",{type:"button",class:"btn",text:"Ver todo su historial de imágenes",
+    title:"Todos los exámenes de imágenes del paciente en el PACS, de cualquier fecha",onclick:()=>verImagenes("")})));
+  if(!F.examenes.length){box.append(el("div",{class:"vacio",text:"Sin exámenes de imágenes agendados en este centro."}));return}
   const t=el("table",{class:"t"}); t.innerHTML="<thead><tr><th>Fecha</th><th>Examen</th><th>Estado</th><th></th></tr></thead>";
   const tb=el("tbody"); t.append(tb);
   for(const x of F.examenes){
     const est=PACS[x.pacs_estado]||ESTADOS[x.estado]||x.estado;
     const td=el("td");
-    if(F.pacs_publico&&x.accesion&&x.pacs_estado) td.append(el("a",{class:"linkbtn",href:F.pacs_publico+"/agenda/"+encodeURIComponent(x.accesion),target:"_blank",rel:"noopener",text:x.pacs_estado==="imagenes"?"Ver imágenes":"Ver informe"}));
+    if(F.pacs_publico&&x.accesion&&x.pacs_estado) td.append(el("button",{type:"button",class:"linkbtn",text:x.pacs_estado==="imagenes"?"Ver imágenes":"Ver informe",onclick:()=>verImagenes(x.accesion)}));
     tb.append(el("tr",{},el("td",{text:fCL(x.fecha)+" "+x.hora}),el("td",{text:x.examen||"—"}),el("td",{},el("span",{class:"tag"+(x.pacs_estado==="informado"||x.pacs_estado==="entregado"?" ok":""),text:est})),td));
   }
   box.append(t);

@@ -324,5 +324,16 @@ module.exports = function integracion(db, { ahoraCaja, hoyCaja, fallo, plain }) 
     }],
   ];
 
-  return { activa: ACTIVA, resincronizar, portalUrl: PORTAL_URL, get pacsPublico() { return ACTIVA ? (PACS_PUBLICO || pacsDelPacs) : ""; }, avisar, avisarEliminada, asegurarClave, rutas, normRut, rutValido, docNorm };
+  // Pase firmado para que un médico de la ficha clínica entre al PACS sin otra clave (ver clinica_entrada.py del PACS).
+  // Lleva quién es el médico y el RUT del paciente; vence en 2 minutos y sirve una sola vez.
+  function paseImagenes({ pid, nombre, rut, acc, pu }) {
+    const destino = ACTIVA ? (PACS_PUBLICO || pacsDelPacs) : "";
+    if (!destino) return "";
+    const cuerpo = Buffer.from(JSON.stringify({ pid, pu: pu || 0, n: nombre, rut, acc: acc || "", exp: Math.floor(Date.now() / 1000) + 120,
+      j: crypto.randomBytes(16).toString("hex") })).toString("base64url");
+    const firma = crypto.createHmac("sha256", TOKEN).update("entrada-clinica." + cuerpo).digest("base64url");
+    return `${destino}/clinica/entrar?t=${cuerpo}.${firma}`;
+  }
+
+  return { activa: ACTIVA, resincronizar, paseImagenes, portalUrl: PORTAL_URL, get pacsPublico() { return ACTIVA ? (PACS_PUBLICO || pacsDelPacs) : ""; }, avisar, avisarEliminada, asegurarClave, rutas, normRut, rutValido, docNorm };
 };
