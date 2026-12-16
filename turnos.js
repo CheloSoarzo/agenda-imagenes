@@ -44,6 +44,9 @@ module.exports = function turnos(db, h) {
     db.exec("ALTER TABLE turnos ADD COLUMN etapa TEXT NOT NULL DEFAULT 'meson'");
   if (!db.prepare("PRAGMA table_info(turnos)").all().some((c) => c.name === "creado_box"))
     db.exec("ALTER TABLE turnos ADD COLUMN creado_box TEXT NOT NULL DEFAULT ''");
+  // Piso del mesón o box que llamó (centros con más de un piso; vacío si el centro no los usa)
+  if (!db.prepare("PRAGMA table_info(turnos)").all().some((c) => c.name === "piso"))
+    db.exec("ALTER TABLE turnos ADD COLUMN piso TEXT NOT NULL DEFAULT ''");
 
   // ---------- configuración (en la tabla meta) ----------
   const getMeta = (k, d = "") => (db.prepare("SELECT valor FROM meta WHERE clave = ?").get(k) || {}).valor ?? d;
@@ -55,7 +58,17 @@ module.exports = function turnos(db, h) {
     clave: getMeta("turnos_clave", ""),
     videos: getMeta("turnos_videos", "1") === "1",
     video_sonido: getMeta("turnos_video_sonido", "0") === "1",
+    // Pisos del centro («Piso 1», «Piso 2»). Sin pisos, el llamado no pide piso (como siempre).
+    pisos: listaPisos(getMeta("turnos_pisos", "")),
   });
+  function listaPisos(v) {
+    const vistos = new Set();
+    return String(v || "").split(/[,;\n]/).map((x) => x.trim().replace(/\s+/g, " ").slice(0, 30)).filter((x) => {
+      const k = x.toLowerCase(); if (!x || vistos.has(k)) return false; vistos.add(k); return true;
+    }).slice(0, 10);
+  }
+  // «Mesón 1 · Piso 2» (o solo «Mesón 1» si no hay piso)
+  const dondeTxt = (t) => [t.puesto, t.piso].filter(Boolean).join(" · ");
 
   // ---------- videos de la pantalla de llamado (DATA_DIR/videos) ----------
   // Se suben desde Turnos → Configuración y se reproducen en bucle en la mitad izquierda del televisor.
@@ -119,7 +132,7 @@ module.exports = function turnos(db, h) {
     return ({ tc: "Tomografía", rx: "Rayos X", eco: "Ecografía", mx: "Mamografía" })[id] || "";
   };
   const minutos = (desde, hasta = ahoraCaja()) => Math.max(0, Math.round((Date.parse(hasta.replace(" ", "T")) - Date.parse(desde.replace(" ", "T"))) / 60000));
-  const vista = (t) => ({ ...plain(t), codigo: codigo(t), agenda_txt: agendaTxt(t.agenda),
+  const vista = (t) => ({ ...plain(t), codigo: codigo(t), agenda_txt: agendaTxt(t.agenda), donde: dondeTxt(t),
     espera_min: t.etapa === "box" && t.estado === "espera" ? minutos(t.creado_box || t.creado) : minutos(t.creado, t.llamado_en || undefined) });
 
   function nuevoTurno({ letra, rut = "", cita = null, sinCita = 0, nombre = "" }) {
@@ -134,7 +147,7 @@ module.exports = function turnos(db, h) {
   function estadoPantalla() {
     const cfg = config();
     const filas = db.prepare(`SELECT * FROM turnos WHERE fecha = ? AND llamado_en != '' ORDER BY llamado_en DESC, id DESC LIMIT 9`).all(hoyCaja());
-    const fuera = (t) => ({ id: t.id, codigo: codigo(t), nombre: cfg.mostrar_nombre ? t.nombre_corto : "", puesto: t.puesto,
+    const fuera = (t) => ({ id: t.id, codigo: codigo(t), nombre: cfg.mostrar_nombre ? t.nombre_corto : "", puesto: t.puesto, piso: t.piso || "", donde: dondeTxt(t),
       llamadas: t.llamadas, llamado_en: t.llamado_en, clave_sonido: `${t.id}:${t.llamadas}` });
     const espera = db.prepare("SELECT COUNT(*) AS n FROM turnos WHERE fecha = ? AND estado = 'espera'").get(hoyCaja()).n;
     // El llamado se muestra en grande solo durante 60 segundos; después pasa a «Llamados anteriores»
@@ -147,11 +160,11 @@ module.exports = function turnos(db, h) {
       videos: cfg.videos ? listaVideos().map((v) => v.nombre) : [], video_sonido: cfg.video_sonido };
   }
 
-  function llamar(u, t, puesto) {
+  function llamar(u, t, puesto, piso = "") {
     if (!t) fallo(404, "No hay pacientes esperando.");
     if (["atendido", "ausente"].includes(t.estado)) fallo(409, "Ese turno ya está cerrado.");
-    db.prepare("UPDATE turnos SET estado = 'llamado', puesto = ?, llamadas = llamadas + 1, llamado_por = ?, llamado_en = ? WHERE id = ?")
-      .run(puesto, u.id, ahoraCaja(), t.id);
+    db.prepare("UPDATE turnos SET estado = 'llamado', puesto = ?, piso = ?, llamadas = llamadas + 1, llamado_por = ?, llamado_en = ? WHERE id = ?")
+      .run(puesto, piso, u.id, ahoraCaja(), t.id);
     return vista(db.prepare("SELECT * FROM turnos WHERE id = ?").get(t.id));
   }
 
@@ -207,7 +220,7 @@ module.exports = function turnos(db, h) {
       if (u.rol === "medico") { const ag = agendasMedico(u); lista = lista.filter((t) => ag.includes(t.agenda)); }
       const hechos = lista.filter((t) => t.llamado_en);
       const prom = hechos.length ? Math.round(hechos.reduce((s, t) => s + minutos(t.creado, t.llamado_en), 0) / hechos.length) : 0;
-      return [200, { hoy: hoyCaja(), turnos: lista, espera_promedio: prom, config: u.rol === "admin" ? config() : undefined }];
+      return [200, { hoy: hoyCaja(), turnos: lista, espera_promedio: prom, pisos: config().pisos, config: u.rol === "admin" ? config() : undefined }];
     }],
 
     // Llamar al siguiente (o a un turno puntual con id). Recepción llama la fila general; el médico, a sus pacientes.
@@ -216,6 +229,13 @@ module.exports = function turnos(db, h) {
       const b = await leerCuerpo(req);
       const puesto = txt(b.puesto, 40);
       if (!puesto) fallo(400, "Escribe tu mesón o box (por ejemplo «Mesón 1»).");
+      // Centro con pisos: hay que indicar en qué piso está el mesón o box (uno de la lista)
+      const pisos = config().pisos;
+      let piso = "";
+      if (pisos.length) {
+        piso = pisos.find((x) => x.toLowerCase() === String(b.piso || "").trim().toLowerCase()) || "";
+        if (!piso) fallo(400, `Elige en qué piso estás (${pisos.join(" o ")}).`);
+      }
       let t;
       if (b.id) {
         t = db.prepare("SELECT * FROM turnos WHERE id = ? AND fecha = ?").get(Math.round(Number(b.id)), hoyCaja());
@@ -231,7 +251,7 @@ module.exports = function turnos(db, h) {
         t = db.prepare(`SELECT * FROM turnos WHERE fecha = ? AND estado = 'espera' AND etapa = 'meson'${solo ? " AND letra = ?" : ""} ORDER BY id LIMIT 1`)
           .get(...[hoyCaja(), ...(solo ? [solo] : [])]);
       }
-      return [200, llamar(u, t, puesto)];
+      return [200, llamar(u, t, puesto, piso)];
     }],
 
     ["POST", /^\/api\/turnos\/(\d+)\/(atendido|ausente|espera)$/, "sesion", async (req, u, url, m) => {
@@ -272,6 +292,7 @@ module.exports = function turnos(db, h) {
       if (b.videos !== undefined) setMeta("turnos_videos", b.videos ? "1" : "0");
       if (b.video_sonido !== undefined) setMeta("turnos_video_sonido", b.video_sonido ? "1" : "0");
       if (b.nueva_clave) setMeta("turnos_clave", crypto.randomBytes(12).toString("base64url"));
+      if (b.pisos !== undefined) setMeta("turnos_pisos", listaPisos(Array.isArray(b.pisos) ? b.pisos.join(",") : b.pisos).join(","));
       return [200, config()];
     }],
 
@@ -309,7 +330,7 @@ module.exports = function turnos(db, h) {
       const porHora = {};
       for (const t of filas) { const hh = t.creado.slice(11, 13); porHora[hh] = (porHora[hh] || 0) + 1; }
       const porPuesto = {};
-      for (const t of llam) porPuesto[t.puesto] = (porPuesto[t.puesto] || 0) + 1;
+      for (const t of llam) { const k = dondeTxt(t); porPuesto[k] = (porPuesto[k] || 0) + 1; }
       return [200, { desde, hasta, total: filas.length, con_hora: filas.filter((t) => t.letra === "C").length, sin_hora: filas.filter((t) => t.letra === "A").length,
         ausentes: filas.filter((t) => t.estado === "ausente").length,
         espera_promedio: llam.length ? Math.round(llam.reduce((s, t) => s + minutos(t.creado, t.llamado_en), 0) / llam.length) : 0,

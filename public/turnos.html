@@ -54,6 +54,7 @@ tr.cerrado td{opacity:.55}
   <div class="card">
     <div class="barra">
       <label class="meta" for="puesto">Mi puesto</label><input id="puesto" placeholder="Mesón 1" style="width:150px">
+      <select id="piso" aria-label="Piso" hidden></select>
       <select id="solo" aria-label="Fila"><option value="">Todas las filas</option><option value="C">Solo con hora (C)</option><option value="A">Solo sin hora (A)</option></select>
       <button class="btn primary llamar" id="siguiente">Llamar siguiente</button>
       <span class="spacer"></span>
@@ -76,6 +77,11 @@ tr.cerrado td{opacity:.55}
       <label><input type="checkbox" id="c-nombre"> Mostrar nombre abreviado en la pantalla («Pedro M.»)</label>
       <label><input type="checkbox" id="c-voz"> Anunciar con voz</label>
       <label><input type="checkbox" id="c-imprimir"> Imprimir ticket en el tótem</label>
+    </div>
+    <div class="barra" style="margin-bottom:12px">
+      <label for="c-pisos">Pisos del centro</label><input id="c-pisos" placeholder="Piso 1, Piso 2" style="width:220px">
+      <button class="btn" id="c-pisos-g" type="button">Guardar pisos</button>
+      <span class="meta">Si el centro tiene más de un piso, cada recepcionista y médico elige su piso al llamar y la pantalla lo muestra. Vacío: sin pisos.</span>
     </div>
     <div class="urls" id="urls"></div>
     <h3 style="margin:16px 0 8px;font-size:15px">Videos de la pantalla de llamado</h3>
@@ -107,10 +113,21 @@ let yo=null, D=null;
 try{$("#puesto").value=localStorage.getItem("turno-puesto")||""}catch(e){}
 $("#puesto").addEventListener("change",()=>{try{localStorage.setItem("turno-puesto",$("#puesto").value.trim())}catch(e){}});
 const puesto=()=>{const p=$("#puesto").value.trim();if(!p){$("#puesto").focus();throw new Error("Escribe tu puesto (por ejemplo «Mesón 1»).")}return p};
+// Piso (solo si el centro tiene pisos configurados): se recuerda en este computador
+let PISOS=[];
+function pintarPisos(lista){
+  if(JSON.stringify(lista)===JSON.stringify(PISOS))return; PISOS=lista||[];
+  const s=$("#piso"); s.innerHTML=""; s.hidden=!PISOS.length; if(!PISOS.length)return;
+  let g=""; try{g=localStorage.getItem("turno-piso")||""}catch(e){}
+  s.append(el("option",{value:"",text:"¿Piso?"}),...PISOS.map(p=>el("option",{value:p,text:p})));
+  s.value=PISOS.includes(g)?g:"";
+}
+$("#piso").addEventListener("change",()=>{try{localStorage.setItem("turno-piso",$("#piso").value)}catch(e){}});
+const piso=()=>{if(!PISOS.length)return"";const p=$("#piso").value;if(!p){$("#piso").focus();throw new Error("Elige en qué piso estás.")}return p};
 
 async function cargar(){
   try{
-    D=await api("/api/turnos");
+    D=await api("/api/turnos"); pintarPisos(D.pisos);
     const t=D.turnos, esp=t.filter(x=>x.estado==="espera");
     const kpi=$("#kpi"); kpi.innerHTML="";
     for(const [n,v] of [["En espera",esp.length],["Con hora",t.filter(x=>x.letra==="C").length],["Sin hora",t.filter(x=>x.letra==="A").length],["Espera promedio",D.espera_promedio+" min"]])
@@ -125,8 +142,8 @@ async function cargar(){
       const acc=el("td",{style:"white-space:nowrap;text-align:right"});
       const b=(txt,fn,cls="linkbtn")=>acc.append(el("button",{type:"button",class:cls,text:txt,onclick:async()=>{try{await fn();cargar()}catch(e){toast(e.message)}}}));
       const enSala=x.etapa==="box"&&x.estado==="espera";
-      if(x.estado==="espera"&&!enSala) b("Llamar",async()=>{const r=await api("/api/turnos/llamar",{method:"POST",body:{id:x.id,puesto:puesto()}});mostrar(r)});
-      if(x.estado==="llamado"){b("Volver a llamar",async()=>{const r=await api("/api/turnos/llamar",{method:"POST",body:{id:x.id,puesto:puesto()}});mostrar(r)});
+      if(x.estado==="espera"&&!enSala) b("Llamar",async()=>{const r=await api("/api/turnos/llamar",{method:"POST",body:{id:x.id,puesto:puesto(),piso:piso()}});mostrar(r)});
+      if(x.estado==="llamado"){b("Volver a llamar",async()=>{const r=await api("/api/turnos/llamar",{method:"POST",body:{id:x.id,puesto:puesto(),piso:piso()}});mostrar(r)});
         b(x.agenda&&/^m\d+$/.test(x.agenda)&&x.etapa==="meson"?"Listo → a sala del médico":"Atendido",async()=>{const r=await api(`/api/turnos/${x.id}/atendido`,{method:"POST"});if(r.a_sala)toast(`${r.codigo} pasa a la sala: lo llamará ${r.agenda_txt}`)});b("No se presentó",()=>api(`/api/turnos/${x.id}/ausente`,{method:"POST"}),"linkbtn eliminar")}
       if(["atendido","ausente"].includes(x.estado)) b("Reabrir",()=>api(`/api/turnos/${x.id}/espera`,{method:"POST"}));
       const quien=x.paciente||x.nombre_corto||(x.letra==="A"?"Atención general":"");
@@ -137,13 +154,13 @@ async function cargar(){
         el("td",{},el("b",{text:quien}),x.sin_cita?el("span",{class:"tag bad",style:"margin-left:6px",text:"Sin hora hoy"}):null,det?el("div",{class:"meta",text:det}):null),
         el("td",{text:x.creado.slice(11,16)}),
         el("td",{text:x.estado==="espera"?x.espera_min+" min":x.llamado_en?"Esperó "+x.espera_min+" min":""}),
-        el("td",{},el("span",{class:"tag "+cl,text:et}),x.puesto?el("div",{class:"meta",text:x.puesto}):null),acc));
+        el("td",{},el("span",{class:"tag "+cl,text:et}),x.puesto?el("div",{class:"meta",text:x.donde||x.puesto}):null),acc));
     }
     const tab=el("table",{class:"t"}); tab.innerHTML="<thead><tr><th>Número</th><th>Paciente</th><th>Llegó</th><th>Espera</th><th>Estado</th><th></th></tr></thead>"; tab.append(tb); box.append(tab);
   }catch(e){if(e.message!=="sesion")$("#notice").textContent=e.message,$("#notice").hidden=false}
 }
-function mostrar(r){const a=$("#actual");a.innerHTML="";a.append(el("span",{class:"meta",text:"Llamando"}),el("span",{class:"n",text:r.codigo}),el("span",{text:r.nombre_corto||r.puesto}))}
-$("#siguiente").addEventListener("click",async()=>{try{const r=await api("/api/turnos/llamar",{method:"POST",body:{puesto:puesto(),solo:$("#solo").value}});mostrar(r);cargar()}catch(e){toast(e.message)}});
+function mostrar(r){const a=$("#actual");a.innerHTML="";a.append(el("span",{class:"meta",text:"Llamando"}),el("span",{class:"n",text:r.codigo}),el("span",{text:r.nombre_corto||r.donde||r.puesto}))}
+$("#siguiente").addEventListener("click",async()=>{try{const r=await api("/api/turnos/llamar",{method:"POST",body:{puesto:puesto(),piso:piso(),solo:$("#solo").value}});mostrar(r);cargar()}catch(e){toast(e.message)}});
 $("#ver-cerrados").addEventListener("change",cargar);
 $("#manual").addEventListener("click",async()=>{const n=prompt("Nombre del paciente (opcional):");if(n===null)return;
   try{const t=await api("/api/turnos/manual",{method:"POST",body:{nombre:n}});toast("Número entregado: "+t.codigo);cargar()}catch(e){toast(e.message)}});
@@ -153,7 +170,7 @@ let cfgPintada=false;
 function pintarCfg(c){
   $("#cfg").hidden=false;
   if(!cfgPintada){$("#c-nombre").checked=c.mostrar_nombre;$("#c-voz").checked=c.voz;$("#c-imprimir").checked=c.imprimir;
-    $("#c-videos").checked=c.videos;$("#c-vsonido").checked=c.video_sonido;cfgPintada=true;cargarVideos()}
+    $("#c-videos").checked=c.videos;$("#c-vsonido").checked=c.video_sonido;$("#c-pisos").value=(c.pisos||[]).join(", ");cfgPintada=true;cargarVideos()}
   const u=$("#urls"); u.innerHTML="";
   if(!c.clave){u.append(el("p",{class:"meta",text:"Aún no hay clave de dispositivos. Genérala para obtener las direcciones del tótem y de la pantalla."}));return}
   for(const [t,p] of [["Tótem de llegada (tablet o pantalla táctil):","/totem"],["Pantalla de llamado (televisor de la sala de espera):","/pantalla"]]){
@@ -192,6 +209,8 @@ $("#c-subir").addEventListener("change",async e=>{
 
 for(const [id,k] of [["#c-nombre","mostrar_nombre"],["#c-voz","voz"],["#c-imprimir","imprimir"],["#c-videos","videos"],["#c-vsonido","video_sonido"]])
   $(id).addEventListener("change",async e=>{try{await api("/api/turnos/config",{method:"PUT",body:{[k]:e.target.checked}});toast("Guardado")}catch(err){toast(err.message)}});
+$("#c-pisos-g").addEventListener("click",async()=>{try{const c=await api("/api/turnos/config",{method:"PUT",body:{pisos:$("#c-pisos").value}});
+  $("#c-pisos").value=c.pisos.join(", ");toast(c.pisos.length?"Pisos guardados: "+c.pisos.join(", "):"Sin pisos");cargar()}catch(e){toast(e.message)}});
 $("#c-clave").addEventListener("click",async()=>{if(!confirm("¿Generar una clave nueva? El tótem y la pantalla actuales tendrán que abrirse con la dirección nueva."))return;
   try{pintarCfg(await api("/api/turnos/config",{method:"PUT",body:{nueva_clave:true}}));toast("Clave nueva generada")}catch(e){toast(e.message)}});
 

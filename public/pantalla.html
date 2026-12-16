@@ -26,6 +26,8 @@ html,body{margin:0;height:100%;color:#fff;font-family:"Manrope",system-ui,-apple
 .caja .v{line-height:1.05;color:var(--naranjo);white-space:nowrap;display:inline-block;max-width:none}
 .caja .nom:empty{display:none}
 .caja .nom{font-size:3.4vh;font-weight:600;color:#fff;min-height:3.6vh}
+.caja .piso{font-size:5vh;font-weight:800;color:#fff;letter-spacing:.02em;margin-top:.6vh}
+.caja .piso:empty{display:none}
 #grande.vivo .caja{border-color:var(--naranjo)}
 .flash .caja{animation:fl 1s ease-in-out 3}
 @keyframes fl{50%{background:#2d45b8;transform:scale(1.02)}}
@@ -70,7 +72,7 @@ body.cv .titulos div{font-size:3.4vh;padding:.8vh 0} body.cv .celda{font-size:4.
     <div id="vid"><video id="video" muted playsinline preload="auto"></video></div>
     <div id="grande">
       <div class="caja"><h3>Ticket</h3><div class="v mono" id="g-num">—</div><div class="nom" id="g-nom"></div></div>
-      <div class="caja"><h3>Módulo</h3><div class="v mono" id="g-pto">—</div></div>
+      <div class="caja"><h3>Módulo</h3><div class="v mono" id="g-pto">—</div><div class="piso" id="g-piso"></div></div>
     </div>
     <div class="lista">
       <div class="titulos"><div>Ticket</div><div>Módulo</div></div>
@@ -81,7 +83,7 @@ body.cv .titulos div{font-size:3.4vh;padding:.8vh 0} body.cv .celda{font-size:4.
 </div>
 <div id="aviso">
   <div class="caja"><h3>Ticket</h3><div class="v mono" id="v-num"></div><div class="nom" id="v-nom"></div></div>
-  <div class="caja"><h3>Módulo</h3><div class="v mono" id="v-pto"></div></div>
+  <div class="caja"><h3>Módulo</h3><div class="v mono" id="v-pto"></div><div class="piso" id="v-piso"></div></div>
 </div>
 <div id="err" hidden></div>
 <div id="activar">Toque la pantalla para activar el sonido<small>Solo es necesario una vez al encender el televisor</small></div>
@@ -119,7 +121,7 @@ function ponerVideos(lista,sonido){
 function avisar(a){
   if(!videos.length)return;
   $("#aviso").classList.add("on"); V.volume=.12;
-  ajustar($("#v-num"),a.codigo.replace("-",""),26); $("#v-nom").textContent=a.nombre||""; ajustar($("#v-pto"),a.puesto||"—",22);
+  ajustar($("#v-num"),a.codigo.replace("-",""),26); $("#v-nom").textContent=a.nombre||""; ajustar($("#v-pto"),a.puesto||"—",22); $("#v-piso").textContent=a.piso||"";
   clearTimeout(tAviso); tAviso=setTimeout(()=>{$("#aviso").classList.remove("on");V.volume=1},9000);
 }
 function timbre(){
@@ -131,7 +133,7 @@ function timbre(){
 function decir(a){
   if(!voz||!audio||!window.speechSynthesis)return;
   const [l,n]=a.codigo.split("-");
-  const u=new SpeechSynthesisUtterance(`Número ${l}, ${Number(n)}${a.nombre?", "+a.nombre:""}. ${a.puesto?"Diríjase a "+a.puesto:""}`);
+  const u=new SpeechSynthesisUtterance(`Número ${l}, ${Number(n)}${a.nombre?", "+a.nombre:""}. ${a.puesto?"Diríjase a "+a.puesto+(a.piso?", "+a.piso:""):""}`);
   u.lang="es-CL"; u.rate=.95; const v=speechSynthesis.getVoices().find(x=>/^es/.test(x.lang)); if(v)u.voice=v;
   speechSynthesis.cancel(); speechSynthesis.speak(u);
 }
@@ -148,11 +150,12 @@ function pintar(a, anteriores, espera){
   $("#grande").classList.toggle("vivo",!!a);
   ajustar($("#g-num"), g?g.codigo.replace("-",""):"—", cv?13:19);
   ajustar($("#g-pto"), g&&g.puesto?g.puesto:"—", cv?11:15);
+  $("#g-piso").textContent=g&&g.piso?g.piso:"";
   $("#g-nom").textContent=g&&g.nombre?g.nombre:"";
   const t=$("#tabla"); t.innerHTML="";
   for(let i=0;i<(cv?5:8);i++){
     const x=filas[i];
-    for(const v of [x?x.codigo.replace("-",""):"", x?(x.puesto||"—"):""]){
+    for(const v of [x?x.codigo.replace("-",""):"", x?(x.donde||x.puesto||"—"):""]){
       const c=document.createElement("div"); c.className="celda"+(i===0&&a?" act":""); c.textContent=v; t.appendChild(c);
     }
   }

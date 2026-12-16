@@ -69,6 +69,7 @@ table.t td{padding:7px 8px;border-bottom:1px solid var(--line-soft);vertical-ali
 @media (max-width:640px){.rx-row{grid-template-columns:1fr 1fr}}
 .buscar-rut{display:flex;gap:6px;margin-top:12px}
 .buscar-rut input{flex:1;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:7px 9px}
+#turno-puesto,#turno-piso{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:7px 9px;font:inherit;font-size:14px;vertical-align:middle}
 </style>
 </head>
 <body>
@@ -104,7 +105,10 @@ table.t td{padding:7px 8px;border-bottom:1px solid var(--line-soft);vertical-ali
           <h2 id="p-nombre"></h2>
           <span class="meta" id="p-datos"></span>
           <span class="spacer" style="flex:1"></span>
-          <span id="turno-box" hidden><span class="tag bor" id="turno-txt"></span> <button type="button" class="btn primary" id="turno-llamar">Llamar a mi box</button></span>
+          <span id="turno-box" hidden><span class="tag bor" id="turno-txt"></span>
+            <input id="turno-puesto" placeholder="Box 3" aria-label="Mi box" style="width:90px">
+            <select id="turno-piso" aria-label="Piso" hidden></select>
+            <button type="button" class="btn primary" id="turno-llamar">Llamar a mi box</button></span>
         </div>
         <div class="alergia" id="p-alergias" hidden></div>
         <nav class="tabs" role="tablist" id="tabs">
@@ -230,7 +234,7 @@ async function cargarDia(){
   try{
     const d=await api("/api/clinica/dia?fecha="+dia);
     // Turnos del tótem: quién ya llegó y está en la sala de espera (solo hoy)
-    TURNOS={}; if(dia===hoyISO()){try{for(const t of (await api("/api/turnos")).turnos) if(t.cita_id) TURNOS[t.cita_id]=t}catch(e){}}
+    TURNOS={}; if(dia===hoyISO()){try{const r=await api("/api/turnos"); pintarPisos(r.pisos); for(const t of r.turnos) if(t.cita_id) TURNOS[t.cita_id]=t}catch(e){}}
     pintarTurno();
     const lista=$("#lista"); lista.innerHTML="";
     $("#dia-res").textContent=d.citas.length?`${d.citas.length} ${d.citas.length===1?"paciente":"pacientes"} · ${d.citas.filter(c=>c.firmada).length} atendidos`:"Sin pacientes agendados este día.";
@@ -277,13 +281,28 @@ function pintarFicha(){
 function pintarTurno(){
   const t=citaSel&&TURNOS[citaSel];
   $("#turno-box").hidden=!t||!["espera","llamado"].includes(t.estado);
-  if(t){$("#turno-txt").textContent=t.estado==="espera"?`${t.etapa==="box"?"En sala":"En recepción"} · ${t.codigo} · ${t.espera_min} min`:`Llamado · ${t.codigo}${t.puesto?" · "+t.puesto:""}`;$("#turno-llamar").textContent=t.estado==="llamado"?"Volver a llamar":"Llamar a mi box"}
+  if(t){$("#turno-txt").textContent=t.estado==="espera"?`${t.etapa==="box"?"En sala":"En recepción"} · ${t.codigo} · ${t.espera_min} min`:`Llamado · ${t.codigo}${t.puesto?" · "+(t.donde||t.puesto):""}`;$("#turno-llamar").textContent=t.estado==="llamado"?"Volver a llamar":"Llamar a mi box"}
+}
+// Box y piso del médico: los elige junto al botón y quedan guardados en este computador (puede cambiarlos cada día)
+let PISOS=[];
+try{$("#turno-puesto").value=localStorage.getItem("turno-box")||""}catch(e){}
+$("#turno-puesto").addEventListener("change",()=>{try{localStorage.setItem("turno-box",$("#turno-puesto").value.trim())}catch(e){}});
+$("#turno-piso").addEventListener("change",()=>{try{localStorage.setItem("turno-piso",$("#turno-piso").value)}catch(e){}});
+function pintarPisos(lista){
+  if(JSON.stringify(lista||[])===JSON.stringify(PISOS))return; PISOS=lista||[];
+  const s=$("#turno-piso"); s.innerHTML=""; s.hidden=!PISOS.length; if(!PISOS.length)return;
+  let g=""; try{g=localStorage.getItem("turno-piso")||""}catch(e){}
+  s.append(el("option",{value:"",text:"¿Piso?"}),...PISOS.map(p=>el("option",{value:p,text:p})));
+  s.value=PISOS.includes(g)?g:"";
 }
 $("#turno-llamar").addEventListener("click",async()=>{
   const t=TURNOS[citaSel]; if(!t) return;
-  let box=""; try{box=localStorage.getItem("turno-box")||""}catch(e){}
-  if(!box){box=(prompt("¿En qué box atiende? (por ejemplo «Box 3»)")||"").trim(); if(!box) return; try{localStorage.setItem("turno-box",box)}catch(e){}}
-  try{const r=await api("/api/turnos/llamar",{method:"POST",body:{id:t.id,puesto:box /* en la pantalla sale solo el box, sin el nombre del médico */}});
+  const box=$("#turno-puesto").value.trim();
+  if(!box){$("#turno-puesto").focus();toast("Escribe tu box (por ejemplo «Box 3»).");return}
+  const piso=PISOS.length?$("#turno-piso").value:"";
+  if(PISOS.length&&!piso){$("#turno-piso").focus();toast("Elige en qué piso atiendes.");return}
+  try{localStorage.setItem("turno-box",box)}catch(e){}
+  try{const r=await api("/api/turnos/llamar",{method:"POST",body:{id:t.id,puesto:box,piso /* en la pantalla sale solo el box (y el piso), sin el nombre del médico */}});
     TURNOS[citaSel]=r; pintarTurno(); toast(`Llamando a ${r.codigo} en la pantalla`)}catch(e){toast(e.message)}
 });
 
