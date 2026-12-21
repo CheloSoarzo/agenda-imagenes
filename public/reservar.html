@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Reserve su hora</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/estilos.css">
+<style>
+body{background:var(--bg);color:var(--fg);font-family:var(--f-ui);margin:0}
+.r-wrap{max-width:760px;margin:0 auto;padding:20px 16px 60px}
+.r-head{display:flex;align-items:center;gap:14px;margin:6px 0 18px}
+.r-head img{max-height:52px;max-width:180px}
+.r-head h1{font-size:22px;margin:0;line-height:1.2}.r-head p{margin:2px 0 0;color:var(--muted);font-size:14px}
+.r-aviso{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:10px 14px;margin-bottom:16px;font-size:14px}
+.r-paso{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.r-paso h2{font-size:16px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+.r-paso h2 .n{background:var(--accent);color:var(--accent-fg);border-radius:999px;width:24px;height:24px;display:inline-grid;place-items:center;font-size:13px}
+.r-paso.off{opacity:.45;pointer-events:none}
+.r-grupo{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:10px 0 6px}
+.r-ops{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.r-op{border:1.5px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;text-align:left;cursor:pointer;font:inherit;color:inherit}
+.r-op b{display:block;font-size:15px}.r-op span{font-size:13px;color:var(--muted)}
+.r-op[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
+.r-precio{font-size:12.5px;color:var(--muted);margin-top:4px}
+.r-dias{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+.r-dia{flex:0 0 auto;scroll-snap-align:start;border:1.5px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 10px;min-width:74px;text-align:center;cursor:pointer;font:inherit;color:inherit}
+.r-dia b{display:block;font-size:13px;text-transform:capitalize}.r-dia span{font-size:12px;color:var(--muted)}
+.r-dia[aria-pressed="true"]{border-color:var(--accent);background:var(--accent);color:var(--accent-fg)}.r-dia[aria-pressed="true"] span{color:inherit}
+.r-horas{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px;margin-top:12px}
+.r-hora{border:1.5px solid var(--line);background:var(--bg);border-radius:8px;padding:9px 0;font:600 15px var(--f-ui);cursor:pointer;color:inherit}
+.r-hora[aria-pressed="true"]{border-color:var(--accent);background:var(--accent);color:var(--accent-fg)}
+.r-form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.r-form .full{grid-column:1/-1}
+.r-form label.chk{display:flex;gap:8px;align-items:flex-start;font-size:14px}
+.r-prev{display:flex;gap:8px;flex-wrap:wrap}.field .r-prev label{border:1.5px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;display:flex;flex-direction:row;gap:6px;align-items:center;font-size:14px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--fg)}
+.r-prev input{width:auto}
+.r-prep{font-size:13.5px;background:var(--sunk);border-radius:8px;padding:8px 10px;margin-top:10px}
+.r-trampa{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.r-btn{width:100%;padding:12px;font-size:16px;margin-top:6px}
+.r-msg{margin-top:10px;font-size:14px}.r-msg.err{color:var(--bad)}
+.r-ok{text-align:center}.r-ok .codigo{font:700 26px var(--f-ui);letter-spacing:.06em;margin:6px 0}
+.r-ok dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;text-align:left;max-width:440px;margin:14px auto}.r-ok dt{color:var(--muted)}.r-ok dd{margin:0;font-weight:600}
+.r-link{display:flex;gap:8px;max-width:520px;margin:12px auto 0}.r-link input{flex:1;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:13px;background:var(--bg);color:inherit}
+.r-vacio{color:var(--muted);font-size:14px}
+.r-pie{text-align:center;color:var(--muted);font-size:12px;margin-top:24px}
+@media (max-width:560px){.r-form{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="r-wrap">
+  <header class="r-head"><img id="logo" alt="" hidden><div><h1 id="titulo">Reserve su hora</h1><p id="centro"></p></div></header>
+  <div id="aviso" class="r-aviso" hidden></div>
+  <main id="app"><p class="r-vacio">Cargando…</p></main>
+  <p class="r-pie">Raxio by MSC26</p>
+</div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+function el(t,a={},...h){const e=document.createElement(t);for(const[k,v]of Object.entries(a)){if(k==="text")e.textContent=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(v!==false&&v!=null)e.setAttribute(k,v===true?"":v)}for(const x of h.flat())if(x!=null)e.append(x);return e}
+async function api(u,o={}){const r=await fetch(u,{method:o.method||"GET",headers:o.body?{"Content-Type":"application/json"}:{},body:o.body?JSON.stringify(o.body):undefined});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error||"No se pudo conectar. Intente de nuevo.");return d}
+const pesos=n=>"$"+Number(n).toLocaleString("es-CL");
+const fechaCL=f=>f.split("-").reverse().join("/");
+const DS=["dom","lun","mar","mié","jue","vie","sáb"];
+const diaTxt=f=>{const d=new Date(f+"T12:00:00");return{dia:DS[d.getDay()],num:fechaCL(f).slice(0,5)}};
+const largo=f=>new Date(f+"T12:00:00").toLocaleDateString("es-CL",{weekday:"long",day:"numeric",month:"long"});
+const precioTxt=p=>p?[p.fonasa!=null?"Fonasa: copago "+pesos(p.fonasa):"",p.particular?"Particular: "+pesos(p.particular):""].filter(Boolean).join(" · "):"";
+let INFO=null; const S={op:null,examen:"",fecha:"",hora:""};
+
+function paso(n,titulo,...h){return el("section",{class:"r-paso",id:"paso"+n},el("h2",{},el("span",{class:"n",text:String(n)}),titulo),...h)}
+
+function pintar(){
+  const app=$("#app"); app.innerHTML="";
+  const cons=INFO.opciones.filter(o=>o.tipo==="consulta"), exs=INFO.opciones.filter(o=>o.tipo==="examen");
+  if(!INFO.opciones.length){app.append(el("p",{class:"r-vacio",text:"Por ahora no hay horas disponibles para reservar en línea. Llame al centro, por favor."}));return}
+  const ops=[];
+  const boton=o=>el("button",{type:"button",class:"r-op","aria-pressed":String(S.op&&S.op.id===o.id),onclick:()=>{S.op=o;S.examen="";S.fecha="";S.hora="";pintar();cargarDias()}},
+    el("b",{text:o.nombre}),el("span",{text:o.tipo==="consulta"?(o.especialidad||"Consulta médica"):"Examen de imágenes"}),
+    o.tipo==="consulta"&&precioTxt(o.precio)?el("div",{class:"r-precio",text:precioTxt(o.precio)}):null);
+  if(cons.length) ops.push(el("div",{class:"r-grupo",text:"Consultas médicas"}),el("div",{class:"r-ops"},cons.map(boton)));
+  if(exs.length) ops.push(el("div",{class:"r-grupo",text:"Exámenes"}),el("div",{class:"r-ops"},exs.map(boton)));
+  const p1=paso(1,"¿Qué necesita?",...ops);
+  if(S.op&&S.op.tipo==="examen"){
+    const sel=el("select",{id:"r-examen",onchange:e=>{S.examen=e.target.value;$("#r-ex-precio").textContent=precioTxt((S.op.examenes.find(x=>x.codigo===S.examen)||{}).precio)}},
+      el("option",{value:"",text:"Elija el examen…"}),S.op.examenes.map(x=>el("option",{value:x.codigo,text:x.nombre})));
+    sel.value=S.examen;
+    p1.append(el("div",{class:"field",style:"margin-top:12px"},el("label",{for:"r-examen",text:"Examen (como dice su orden médica)"}),sel),
+      el("div",{class:"r-precio",id:"r-ex-precio",text:S.examen?precioTxt((S.op.examenes.find(x=>x.codigo===S.examen)||{}).precio):""}),
+      S.op.prep?el("div",{class:"r-prep",text:"Importante: "+S.op.prep}):null);
+  }
+  app.append(p1);
+  app.append(paso(2,"Elija día y hora",el("div",{id:"dias",class:"r-dias"},el("span",{class:"r-vacio",text:S.op?"Buscando horas…":"Primero elija qué necesita."})),el("div",{id:"horas",class:"r-horas"})));
+  if(!S.op) $("#paso2").classList.add("off");
+  app.append(formulario());
+  if(!S.hora) $("#paso3").classList.add("off");
+}
+
+async function cargarDias(){
+  const box=$("#dias"); if(!S.op) return;
+  try{
+    const dias=await api("/api/reserva/dias?agenda="+encodeURIComponent(S.op.id));
+    box.innerHTML="";
+    if(!dias.length){box.append(el("span",{class:"r-vacio",text:`No quedan horas en línea en los próximos ${INFO.dias_vista} días. Llame al centro, por favor.`}));return}
+    for(const d of dias){const t=diaTxt(d.fecha);box.append(el("button",{type:"button",class:"r-dia","aria-pressed":String(S.fecha===d.fecha),
+      onclick:ev=>{S.fecha=d.fecha;S.hora="";for(const b of box.children)b.setAttribute("aria-pressed",String(b===ev.currentTarget));cargarHoras();$("#paso3").classList.add("off")}},
+      el("b",{text:t.dia}),el("span",{text:t.num})))}
+  }catch(e){box.innerHTML="";box.append(el("span",{class:"r-msg err",text:e.message}))}
+}
+async function cargarHoras(){
+  const box=$("#horas"); box.innerHTML="";
+  try{
+    const horas=await api(`/api/reserva/horas?agenda=${encodeURIComponent(S.op.id)}&fecha=${S.fecha}`);
+    if(!horas.length){box.append(el("span",{class:"r-vacio",text:"Ese día ya no quedan horas. Elija otro."}));return}
+    for(const h of horas) box.append(el("button",{type:"button",class:"r-hora","aria-pressed":"false",text:h,onclick:e=>{S.hora=h;for(const b of box.children)b.setAttribute("aria-pressed",String(b===e.currentTarget));
+      $("#paso3").classList.remove("off");$("#r-resumen").textContent=`${S.op.nombre} · ${largo(S.fecha)} a las ${h}`;$("#paso3").scrollIntoView({behavior:"smooth",block:"start"})}}));
+  }catch(e){box.append(el("span",{class:"r-msg err",text:e.message}))}
+}
+function formulario(){
+  const f=el("form",{class:"r-form",onsubmit:reservar},
+    el("p",{class:"full",id:"r-resumen",style:"margin:0;font-weight:700"}),
+    el("div",{class:"field"},el("label",{for:"f-rut",text:"RUT"}),el("input",{id:"f-rut",inputmode:"text",autocomplete:"off",placeholder:"12.345.678-9",required:true})),
+    el("div",{class:"field"},el("label",{for:"f-nombre",text:"Nombre y apellidos"}),el("input",{id:"f-nombre",autocomplete:"name",required:true})),
+    el("div",{class:"field"},el("label",{for:"f-tel",text:"Teléfono"}),el("input",{id:"f-tel",type:"tel",autocomplete:"tel",placeholder:"+56 9 1234 5678",required:true})),
+    el("div",{class:"field"},el("label",{for:"f-mail",text:"Correo (opcional)"}),el("input",{id:"f-mail",type:"email",autocomplete:"email"})),
+    el("div",{class:"field full"},el("label",{text:"Previsión"}),el("div",{class:"r-prev"},["Fonasa","Isapre","Particular"].map(v=>el("label",{},el("input",{type:"radio",name:"prev",value:v,required:true}),v)))),
+    S.op&&S.op.tipo==="examen"?el("label",{class:"chk full"},el("input",{type:"checkbox",id:"f-orden"}),"Tengo la orden médica del examen y la traeré el día de la atención."):null,
+    el("div",{class:"r-trampa","aria-hidden":"true"},el("label",{text:"Sitio web"}),el("input",{id:"f-sitio",tabindex:"-1",autocomplete:"off"})),
+    el("div",{class:"full"},el("button",{class:"btn primary r-btn",id:"f-enviar",text:"Reservar hora"}),el("div",{class:"r-msg",id:"f-msg"})));
+  return paso(3,"Sus datos",f);
+}
+async function reservar(e){
+  e.preventDefault();
+  const msg=$("#f-msg"); msg.className="r-msg"; msg.textContent="";
+  if(S.op.tipo==="examen"&&!S.examen){msg.className="r-msg err";msg.textContent="Elija el examen en el paso 1.";return}
+  if(S.op.tipo==="examen"&&!$("#f-orden").checked){msg.className="r-msg err";msg.textContent="Para reservar un examen necesita la orden médica.";return}
+  const b=$("#f-enviar"); b.disabled=true; b.textContent="Reservando…";
+  try{
+    const r=await api("/api/reserva",{method:"POST",body:{agenda:S.op.id,examen:S.examen,fecha:S.fecha,hora:S.hora,rut:$("#f-rut").value,nombre:$("#f-nombre").value,
+      telefono:$("#f-tel").value,email:$("#f-mail").value,prevision:(document.querySelector("input[name=prev]:checked")||{}).value||"",orden:S.op.tipo==="examen"?$("#f-orden").checked:undefined,sitio:$("#f-sitio").value}});
+    history.replaceState(null,"","/reservar?t="+encodeURIComponent(r.token));
+    mostrarReserva(r,true);
+  }catch(err){msg.className="r-msg err";msg.textContent=err.message;b.disabled=false;b.textContent="Reservar hora";if(/ya no está disponible/.test(err.message)){S.hora="";cargarDias();cargarHoras()}}
+}
+function mostrarReserva(r,nueva){
+  const app=$("#app"); app.innerHTML="";
+  const enlace=location.origin+"/reservar?t="+encodeURIComponent(new URLSearchParams(location.search).get("t")||"");
+  const caja=el("section",{class:"r-paso r-ok"},
+    el("h2",{style:"justify-content:center",text:r.anulada?"Hora anulada":nueva?"¡Su hora quedó reservada!":"Su reserva"}),
+    el("div",{class:"r-precio",text:"Código de reserva"}),el("div",{class:"codigo",text:r.codigo}),
+    el("dl",{},el("dt",{text:"Paciente"}),el("dd",{text:r.paciente}),el("dt",{text:"Atención"}),el("dd",{text:r.agenda+(r.especialidad?" · "+r.especialidad:"")}),
+      r.examen?[el("dt",{text:"Examen"}),el("dd",{text:r.examen})]:null,
+      el("dt",{text:"Día"}),el("dd",{text:largo(r.fecha)+" ("+fechaCL(r.fecha)+")"}),el("dt",{text:"Hora"}),el("dd",{text:r.hora})),
+    r.prep&&!r.anulada?el("div",{class:"r-prep",style:"text-align:left",text:"Importante: "+r.prep}):null,
+    !r.anulada?el("p",{class:"r-precio",style:"margin-top:14px",text:"Llegue 10 minutos antes con su cédula de identidad. Guarde este enlace: con él puede ver o anular su hora (hasta 2 horas antes)."}):null,
+    !r.anulada?el("div",{class:"r-link"},el("input",{readonly:true,value:enlace,"aria-label":"Enlace de su reserva"}),el("button",{type:"button",class:"btn",text:"Copiar",onclick:e=>{navigator.clipboard&&navigator.clipboard.writeText(enlace);e.target.textContent="Copiado"}})):null,
+    r.puede_anular?el("p",{},el("button",{type:"button",class:"btn danger",id:"anular",text:"Anular esta hora",onclick:anular})):null,
+    el("div",{class:"r-msg",id:"a-msg"}),
+    el("p",{},el("a",{href:"/reservar",text:r.anulada?"Reservar otra hora":"Reservar otra hora"})));
+  app.append(caja);
+}
+async function anular(){
+  const b=$("#anular");
+  if(!b.classList.contains("armed")){b.classList.add("armed");b.textContent="Toque de nuevo para anular";return}
+  b.disabled=true;
+  try{const r=await api("/api/reserva/anular",{method:"POST",body:{t:new URLSearchParams(location.search).get("t")}});mostrarReserva(r,false)}
+  catch(e){b.disabled=false;$("#a-msg").className="r-msg err";$("#a-msg").textContent=e.message}
+}
+(async()=>{
+  try{
+    INFO=await api("/api/reserva/info");
+    if(INFO.centro){$("#centro").textContent=INFO.centro;document.title="Reserve su hora · "+INFO.centro}
+    if(INFO.logo){$("#logo").src=INFO.logo;$("#logo").alt=INFO.centro||"";$("#logo").hidden=false}
+    const t=new URLSearchParams(location.search).get("t");
+    if(t){try{mostrarReserva(await api("/api/reserva/mia?t="+encodeURIComponent(t)),false)}catch(e){$("#app").textContent=e.message}return}
+    if(INFO.aviso){$("#aviso").textContent=INFO.aviso;$("#aviso").hidden=false}
+    if(!INFO.activa){$("#app").innerHTML="";$("#app").append(el("p",{class:"r-vacio",text:"La reserva en línea no está disponible en este momento. Llame al centro, por favor."}));return}
+    pintar();
+  }catch(e){$("#app").textContent=e.message}
+})();
+</script>
+</body>
+</html>

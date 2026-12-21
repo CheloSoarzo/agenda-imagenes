@@ -146,9 +146,10 @@ const PALETAS = ["azul", "rosa", "verde", "violeta", "cobre"];
 const metaLeer = (k) => { try { return db.prepare("SELECT valor FROM meta WHERE clave = ?").get(k)?.valor; } catch { return undefined; } };
 const metaPoner = (k, v) => db.prepare("INSERT INTO meta (clave, valor) VALUES (?,?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor").run(k, String(v));
 const envModulo = (v) => { const t = String(v ?? "").trim(); return t === "" ? null : /^(1|true|si|sí)$/i.test(t); };
-const MOD_FIJO = { clinico: envModulo(process.env.MODULO_CLINICO), turnos: envModulo(process.env.MODULO_TURNOS) };
+const MOD_FIJO = { clinico: envModulo(process.env.MODULO_CLINICO), turnos: envModulo(process.env.MODULO_TURNOS), reserva: envModulo(process.env.MODULO_RESERVA) };
 let CLINICO = MOD_FIJO.clinico ?? metaLeer("modulo_clinico") === "1";
 let TURNOS = MOD_FIJO.turnos ?? metaLeer("modulo_turnos") === "1";
+let RESERVA = MOD_FIJO.reserva ?? metaLeer("modulo_reserva") === "1";
 const ROLES = CLINICO ? ["admin", "recepcion", "lectura", "medico"] : ["admin", "recepcion", "lectura"];
 // Roles que no agendan ni cobran (el médico trabaja en la ficha; agenda y caja son de recepción)
 const SIN_ESCRITURA = ["lectura", "medico"];
@@ -342,8 +343,14 @@ if (TURNOS) {
   try { turn = require("./turnos")(db, { ahoraCaja, hoyCaja, fallo, plain, txt, leerCuerpo, integ, clin, CENTRO, LOGO }); }
   catch (e) { TURNOS = false; sinModulo("turnos", e); }
 }
+// Reserva en línea: página pública /reservar para la web del centro (ver reserva.js)
+let resv = { rutas: [] };
+if (RESERVA) {
+  try { resv = require("./reserva")(db, { ahoraCaja, hoyCaja, fallo, plain, txt, leerCuerpo, ipDe, integ, clin, CENTRO, LOGO, crearCitaWeb, cancelarCitaWeb }); }
+  catch (e) { RESERVA = false; sinModulo("reserva", e); }
+}
 // ---------- interruptores de módulos (Administrador → Módulos) ----------
-const MODULOS = { clinico: "Ficha clínica y médicos", turnos: "Tótem y turnos" };
+const MODULOS = { clinico: "Ficha clínica y médicos", turnos: "Tótem y turnos", reserva: "Reserva en línea" };
 const PROVEEDOR_HASH = /^[0-9a-f]{64}$/i.test(String(process.env.CLAVE_PROVEEDOR_HASH || "").trim()) ? process.env.CLAVE_PROVEEDOR_HASH.trim().toLowerCase() : "";
 const claveProveedorOk = (clave) => {
   if (!PROVEEDOR_HASH || !clave) return false;
@@ -375,16 +382,37 @@ const normTxt = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]
 function estadoModulos() {
   let historial = [];
   try { historial = JSON.parse(metaLeer("modulos_historial") || "[]"); } catch {}
-  const activo = { clinico: CLINICO, turnos: TURNOS };
+  const activo = { clinico: CLINICO, turnos: TURNOS, reserva: RESERVA };
   const m = {};
   for (const k of Object.keys(MODULOS)) {
     m[k] = { nombre: MODULOS[k], activo: activo[k], fijo: MOD_FIJO[k] !== null,
-      guardado: metaLeer("modulo_" + k) === "1", iniciado: k === "clinico" ? tablaExiste("profesionales") : tablaExiste("turnos") };
+      guardado: metaLeer("modulo_" + k) === "1", iniciado: k === "clinico" ? tablaExiste("profesionales") : tablaExiste(k === "reserva" ? "reservas_web" : "turnos") };
   }
   return { centro: CENTRO, modulos: m, proveedor: !!PROVEEDOR_HASH, puede: false, historial: historial.slice(0, 20), error: metaLeer("modulo_error") || "" };
 }
 if (CLINICO && process.env.DEMO_DATOS === "true") require("./demo")(db, { ahoraCaja, hoyCaja });
 const resp = require("./respaldo")(db, { ahoraCaja, fallo, integ });
+
+// Reserva en línea: crea y anula citas por el mismo camino que recepción (validación, auditoría, PACS)
+const USUARIO_WEB = "Reserva en línea";
+function crearCitaWeb(req, b) {
+  const c = validarCita(b);
+  const motivo = CLINICO && clin.fueraDeHorario ? clin.fueraDeHorario(c) : "";
+  if (motivo) fallo(409, "Esa hora ya no está disponible. Elija otra, por favor.");
+  const r = db.prepare(`INSERT INTO citas (fecha,hora,duracion,equipo,paciente,rut,telefono,telefono2,fecha_nac,email,email2,examen,prevision,medico,medico_id,estado,notas,codigo,valor,bonificacion,copago,examenes,contraste,creado_por,actualizado_por)
+    VALUES (@fecha,@hora,@duracion,@equipo,@paciente,@rut,@telefono,@telefono2,@fecha_nac,@email,@email2,@examen,@prevision,@medico,@medico_id,@estado,@notas,@codigo,@valor,@bonificacion,@copago,@examenes,@contraste,NULL,NULL)`)
+    .run(c);
+  const id = Number(r.lastInsertRowid);
+  auditar(req, null, "crear_cita", { cita: id, usuario: USUARIO_WEB, detalle: resumenCita(c) + " · RESERVA EN LÍNEA" });
+  db.prepare("UPDATE citas SET accesion = ? WHERE id = ?").run(db.accesionDe(id), id);
+  integ.avisar(id);
+  return id;
+}
+function cancelarCitaWeb(req, id, nota) {
+  db.prepare("UPDATE citas SET estado = 'cancelado', notas = TRIM(notas || ' · ' || ?), actualizado = datetime('now') WHERE id = ?").run(nota, id);
+  auditar(req, null, "estado_cita", { cita: id, usuario: USUARIO_WEB, detalle: nota });
+  integ.avisar(id);
+}
 
 const pagoActivo = (citaId) => db.prepare("SELECT * FROM pagos WHERE cita_id = ? AND anulado = 0").get(citaId);
 const citaPorId = (id) => plain(db.prepare(`${SELECT_CITA} WHERE c.id = ?`).get(id));
@@ -510,6 +538,7 @@ const rutas = [
     if (CLINICO) Object.assign(extra, { clinico: true, profesional: u.rol === "medico" ? plain(db.prepare(
       "SELECT id, nombre, titulo, especialidad FROM profesionales WHERE usuario_id = ? AND activo = 1 ORDER BY id LIMIT 1").get(u.id)) || null : null });
     if (esProveedor(u)) extra.proveedor = true;
+    if (RESERVA) extra.reserva = true;
     return [200, { ...datos, centro: CENTRO, logo: LOGO, pacs: integ.activa, portal_url: integ.portalUrl, pacs_publico: integ.pacsPublico, version: VERSION, contraste_valor: CONTRASTE_VALOR, ...extra }];
   }],
 
@@ -1003,6 +1032,7 @@ const rutas = [
   }],
   ...clin.rutas,
   ...turn.rutas,
+  ...resv.rutas,
   ...resp.rutas,
 ];
 
@@ -1068,6 +1098,13 @@ const servidor = http.createServer(async (req, res) => {
     if (TURNOS && p === "/turnos") {
       if (!usuarioDeSesion(req)) { res.writeHead(302, { Location: "/login" }); return res.end(); }
       return enviarArchivo(res, "turnos.html");
+    }
+    // Reserva en línea: /reservar es pública (para enlazar desde la web del centro); su configuración es del administrador
+    if (/^\/(reservar|reserva-admin)(\.html)?$/.test(p) && !RESERVA) { res.writeHead(404); return res.end(); }
+    if (RESERVA && p === "/reservar") return enviarArchivo(res, "reservar.html");
+    if (RESERVA && p === "/reserva-admin") {
+      if (!usuarioDeSesion(req)) { res.writeHead(302, { Location: "/login" }); return res.end(); }
+      return enviarArchivo(res, "reserva-admin.html");
     }
     if (CLINICO && (p === "/verificar" || p.startsWith("/verificar/"))) {
       const html = clin.paginaVerificar(req, p.length > 11 ? decodeURIComponent(p.slice(11)) : url.searchParams.get("c"));

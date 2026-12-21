@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Reserva en línea</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/estilos.css">
+<script>try{var p=localStorage.getItem("agenda-paleta");if(p)document.documentElement.dataset.paleta=p;var t=localStorage.getItem("agenda-tema");if(t==="claro")document.documentElement.dataset.theme="light";else if(t==="oscuro")document.documentElement.dataset.theme="dark"}catch(e){}</script>
+<link rel="icon" href="/raxio/favicon.ico" sizes="any">
+<style>
+header.top{margin-bottom:6px}.toolbar.mod{margin:-6px 0 14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.card h2{margin:0 0 4px;font-size:17px}.card>.meta{margin:0 0 12px}
+.fila{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line-soft)}
+.fila:last-child{border-bottom:0}.fila .t{flex:1;min-width:200px}.fila .t b{display:block}
+.sw{display:flex;gap:8px;align-items:center;font-weight:700;cursor:pointer}
+.sw input{width:18px;height:18px}
+.enlace{display:flex;gap:8px;margin-top:10px}.enlace input{flex:1;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px;font:13px var(--f-mono);color:inherit}
+.bloques{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.bloque{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.field .bloque select{width:auto;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:5px 6px;font:inherit;color:inherit}
+.bloque{font-size:14px}
+.bloque button{all:unset;cursor:pointer;color:var(--muted);font-weight:700;padding:0 6px}
+.exs{max-height:240px;overflow:auto;border:1px solid var(--line-soft);border-radius:8px;padding:6px 10px;margin-top:6px}
+.field .exs label{display:flex;flex-direction:row;gap:8px;align-items:center;padding:3px 0;font-size:14px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--fg)}
+.field .exs input{width:auto;flex:0 0 auto}.field .exs .meta{margin-left:auto;font-size:12px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media (max-width:760px){.g2{grid-template-columns:1fr}}
+.equipo{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px}
+.barra{display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:sticky;bottom:0;background:var(--bg);padding:10px 0;border-top:1px solid var(--line)}.barra .spacer{flex:1}
+.aviso{border:1px solid var(--warn);border-radius:10px;padding:8px 12px;font-size:13px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand-row">
+      <div class="marca" id="logo" hidden><img alt=""></div>
+      <div class="brand"><span>Administración · <span id="centro-nombre"></span></span><h1>Reserva en línea</h1></div>
+    </div>
+    <div class="marca-producto" data-auto></div>
+  </header>
+  <div class="toolbar mod"><span></span>
+    <div class="userbar"><span>Sesión: <b id="me">—</b></span><a class="linkbtn" href="/">← Volver a la agenda</a></div>
+  </div>
+
+  <section class="card">
+    <label class="sw"><input type="checkbox" id="activa"> Reserva en línea activada</label>
+    <p class="meta">Cuando está activada, cualquier persona puede reservar desde la página pública. La hora queda agendada al tiro, con la nota «🌐 Reserva en línea». Se muestran 30 días y se puede reservar o anular hasta 2 horas antes.</p>
+    <div class="field"><label for="aviso">Aviso para los pacientes (opcional)</label><textarea id="aviso" rows="2" maxlength="400" placeholder="Ej.: Atención de lunes a viernes. Para Scanner con contraste llame antes al centro."></textarea></div>
+    <div><b style="font-size:13px">Enlace para la página web del centro</b>
+      <div class="enlace"><input id="enlace" readonly><button type="button" class="btn" id="copiar">Copiar</button><a class="btn" id="ver" target="_blank" rel="noopener">Ver la página</a></div></div>
+  </section>
+
+  <section class="card" id="c-med" hidden>
+    <h2>Consultas médicas</h2>
+    <p class="meta">Se usan el horario de atención, los bloqueos y la duración de cada médico (en Profesionales).</p>
+    <div id="medicos"></div>
+    <div class="aviso" id="sin-horario" hidden></div>
+  </section>
+
+  <section class="card">
+    <h2>Exámenes</h2>
+    <p class="meta">Elige el horario en que se pueden reservar en línea y qué exámenes se ofrecen. Recepción sigue agendando a cualquier hora desde la agenda.</p>
+    <div id="equipos"></div>
+  </section>
+
+  <div class="barra"><span class="msg" id="msg"></span><span class="spacer"></span><button class="btn primary" id="guardar">Guardar cambios</button></div>
+</div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+function el(t,a={},...h){const e=document.createElement(t);for(const[k,v]of Object.entries(a)){if(k==="text")e.textContent=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(v!==false&&v!=null)e.setAttribute(k,v===true?"":v)}for(const x of h.flat())if(x!=null)e.append(x);return e}
+async function api(url,o={}){const r=await fetch(url,{method:o.method||"GET",headers:{"Content-Type":"application/json"},body:o.body?JSON.stringify(o.body):undefined});
+  if(r.status===401){location.href="/login";throw new Error("sesion")}const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Ocurrió un error en el servidor.");return j}
+const DIAS=["","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"];
+const pesos=n=>"$"+Number(n).toLocaleString("es-CL");
+let D=null;
+
+function pintar(){
+  $("#activa").checked=D.activa; $("#aviso").value=D.aviso||"";
+  const med=D.opciones.filter(o=>o.tipo==="consulta"), box=$("#medicos"); box.innerHTML="";
+  $("#c-med").hidden=!med.length&&!D.sin_horario.length;
+  for(const o of med) box.append(el("div",{class:"fila"},el("div",{class:"t"},el("b",{text:o.nombre}),el("span",{class:"meta",text:`${o.especialidad||"Consulta"} · ${o.duracion} min por paciente`})),
+    el("label",{class:"sw"},el("input",{type:"checkbox","data-ag":o.id,checked:o.on}),"Ofrecer en línea")));
+  $("#sin-horario").hidden=!D.sin_horario.length;
+  $("#sin-horario").textContent=D.sin_horario.length?`Sin horario de atención (no se pueden ofrecer en línea hasta que tengan uno en Profesionales): ${D.sin_horario.join(", ")}.`:"";
+  const eq=$("#equipos"); eq.innerHTML="";
+  for(const o of D.opciones.filter(x=>x.tipo==="examen")){
+    const bl=el("div",{class:"bloques"});
+    // Horas en formato 24 h, cada 15 minutos (06:00 a 22:00)
+    const HORAS=[];for(let m=360;m<=1320;m+=15)HORAS.push(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));
+    const selHora=v=>{const x=el("select",{},[...new Set([...HORAS,v])].sort().map(h=>el("option",{value:h,text:h})));x.value=v;return x};
+    const addBloque=b=>{const sel=el("select",{},DIAS.slice(1).map((d,i)=>el("option",{value:String(i+1),text:d})));sel.value=String(b.dia);
+      const fila=el("div",{class:"bloque"},sel,"de",selHora(b.desde),"a",selHora(b.hasta),
+        el("button",{type:"button",title:"Quitar",text:"✕",onclick:()=>fila.remove()}));bl.append(fila)};
+    (o.bloques||[]).forEach(addBloque);
+    const filtro=el("input",{type:"search",placeholder:"Buscar examen…",style:"width:100%;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 8px;font:inherit;color:inherit"});
+    const exs=el("div",{class:"exs"},o.examenes.map(x=>el("label",{"data-n":x.nombre.toLowerCase()},el("input",{type:"checkbox",value:x.codigo,checked:x.elegido}),
+      el("span",{text:`${x.nombre} `}),el("span",{class:"meta",text:x.codigo}))));
+    filtro.addEventListener("input",()=>{const q=filtro.value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+      for(const l of exs.children)l.hidden=!!q&&!l.dataset.n.normalize("NFD").replace(/[\u0300-\u036f]/g,"").includes(q)});
+    const cont=el("div",{class:"equipo","data-eq":o.id},
+      el("label",{class:"sw"},el("input",{type:"checkbox",class:"on",checked:o.on}),`Ofrecer ${o.nombre} en línea`),
+      el("div",{class:"g2",style:"margin-top:10px"},
+        el("div",{},el("div",{class:"field"},el("label",{text:"Minutos por paciente"}),el("input",{type:"number",class:"dur",min:"5",max:"120",step:"5",value:String(o.duracion)})),
+          el("div",{class:"field",style:"margin-top:10px"},el("label",{text:"Horario en que se puede reservar en línea"}),bl,
+            el("button",{type:"button",class:"linkbtn",text:"+ Agregar horario",onclick:()=>addBloque({dia:1,desde:"08:30",hasta:"13:00"})}))),
+        el("div",{},el("div",{class:"field"},el("label",{text:`Exámenes que se pueden reservar (${o.examenes.length} en los aranceles)`}),filtro,exs))),
+      el("div",{class:"field",style:"margin-top:10px"},el("label",{text:"Indicaciones para el paciente (se muestran al elegir y en la confirmación)"}),
+        el("textarea",{class:"prep",rows:"2",maxlength:"600"},o.prep||"")));
+    eq.append(cont);
+  }
+}
+function datos(){
+  const agendas={};
+  for(const c of document.querySelectorAll("[data-ag]")) agendas[c.dataset.ag]={on:c.checked};
+  for(const c of document.querySelectorAll("[data-eq]")) agendas[c.dataset.eq]={on:c.querySelector(".on").checked,duracion:Number(c.querySelector(".dur").value),
+    bloques:[...c.querySelectorAll(".bloque")].map(b=>{const [s,i1,i2]=b.querySelectorAll("select");return{dia:Number(s.value),desde:i1.value,hasta:i2.value}}),
+    examenes:[...c.querySelectorAll(".exs input:checked")].map(x=>x.value),prep:c.querySelector(".prep").value};
+  return {activa:$("#activa").checked,aviso:$("#aviso").value,agendas};
+}
+$("#guardar").addEventListener("click",async()=>{
+  const m=$("#msg"); m.className="msg"; m.textContent="Guardando…";
+  try{
+    const b=datos();
+    for(const [k,a] of Object.entries(b.agendas)) if(a.on&&a.examenes&&(!a.examenes.length||!a.bloques.length)){m.className="msg err";m.textContent="Para ofrecer un examen en línea, elige al menos un examen y un horario.";return}
+    D={...D,...await api("/api/reserva/config",{method:"PUT",body:b})}; pintar(); m.className="msg ok"; m.textContent="Guardado.";
+  }catch(e){m.className="msg err";m.textContent=e.message}
+});
+$("#copiar").addEventListener("click",e=>{navigator.clipboard&&navigator.clipboard.writeText($("#enlace").value);e.target.textContent="Copiado"});
+(async()=>{
+  try{
+    const yo=await api("/api/me");
+    $("#me").textContent=yo.nombre||yo.usuario; $("#centro-nombre").textContent=yo.centro||"";
+    if(yo.logo){$("#logo img").src=yo.logo;$("#logo").hidden=false}
+    if(yo.rol!=="admin"){document.querySelector(".wrap").append(el("p",{class:"msg err",text:"Solo un administrador puede configurar la reserva en línea."}));return}
+    D=await api("/api/reserva/config"); pintar();
+    $("#enlace").value=location.origin+"/reservar"; $("#ver").href="/reservar";
+  }catch(e){$("#msg").className="msg err";$("#msg").textContent=e.message}
+})();
+</script>
+<script src="/marca.js"></script>
+</body>
+</html>

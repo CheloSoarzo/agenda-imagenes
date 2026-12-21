@@ -66,6 +66,8 @@ table.t td{padding:7px 8px;border-bottom:1px solid var(--line-soft);vertical-ali
 .rx-row .med{grid-column:1/-2}.rx-row .x{grid-column:-2/-1;align-self:center;display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
 .rx-row .ind{grid-column:1/-1}
 .rx-row input{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 9px;width:100%}
+/* Nombre de cada casilla siempre visible (antes era solo el texto gris de adentro, que desaparece al llenarla) */
+.rx-f{display:flex;flex-direction:column;gap:3px;min-width:0}.rx-f>span{font-size:12px;font-weight:600;color:var(--muted,#55606e)}
 @media (max-width:640px){.rx-row{grid-template-columns:1fr 1fr}}
 .buscar-rut{display:flex;gap:6px;margin-top:12px}
 .buscar-rut input{flex:1;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:7px 9px}
@@ -487,13 +489,15 @@ let docTipo="";
 const campo=(etq,input)=>el("div",{class:"field"},el("label",{text:etq}),input);
 function filaRx(i={}){
   const inp=(cls,ph,v,extra={})=>{const x=el("input",{class:cls,placeholder:ph,...extra});x.value=v||"";return x};
-  const med=inp("r-med","Medicamento y concentración (ej. Paracetamol 500 mg)",i.medicamento,{list:"dl-med"});
+  const f=(etq,input,cls="")=>el("label",{class:"rx-f "+cls},el("span",{text:etq}),input);
+  const med=inp("r-med","ej. Paracetamol 500 mg comprimido",i.medicamento,{list:"dl-med"});
   const row=el("div",{class:"rx-row"},
-    el("div",{class:"med"},med),
+    f("Medicamento y concentración",med,"med"),
     el("div",{class:"x"},el("button",{type:"button",class:"linkbtn hab",text:"★ Habitual",title:"Guardar este medicamento con esta posología en los habituales del centro"}),el("button",{type:"button",class:"linkbtn quitar",text:"Quitar"})),
-    inp("r-dosis","Dosis",i.dosis),inp("r-via","Vía",i.via),inp("r-frec","Frecuencia",i.frecuencia),inp("r-dur","Duración",i.duracion),inp("r-cant","Cantidad",i.cantidad),
+    f("Dosis",inp("r-dosis","ej. 1 comprimido",i.dosis)),f("Vía",inp("r-via","ej. oral",i.via)),f("Frecuencia",inp("r-frec","ej. cada 8 horas",i.frecuencia)),
+    f("Duración",inp("r-dur","ej. 7 días",i.duracion)),f("Cantidad",inp("r-cant","ej. 1 caja",i.cantidad)),
     el("div",{}),
-    el("div",{class:"ind"},inp("r-ind","Indicaciones (opcional)",i.indicaciones)));
+    f("Indicaciones (opcional)",inp("r-ind","ej. tomar con comida",i.indicaciones),"ind"));
   row.querySelector(".x .quitar").addEventListener("click",()=>{row.remove();if(!$$(".rx-row").length)$("#rx-list").append(filaRx())});
   // Guardar como habitual: la próxima vez, al elegirlo se llena solo con esta posología
   row.querySelector(".x .hab").addEventListener("click",async()=>{

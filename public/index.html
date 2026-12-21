@@ -44,6 +44,7 @@
       <a class="linkbtn" id="btnFicha" href="/ficha" hidden>Ficha clínica</a>
       <a class="linkbtn" id="btnProfesionales" href="/profesionales" hidden>Profesionales</a>
       <a class="linkbtn" id="btnTurnos" href="/turnos" hidden>Turnos</a>
+      <a class="linkbtn" id="btnReserva" href="/reserva-admin" hidden title="Configurar la reserva de horas desde la página web del centro">Reserva en línea</a>
       <button class="linkbtn" id="btnCaja">Caja</button>
       <button class="linkbtn" id="btnAranceles">Aranceles</button>
       <button class="linkbtn" id="btnUsuarios" hidden>Usuarios</button>
@@ -1735,7 +1736,8 @@ async function cargarHistorialCita(id){
 
 /* ---------- módulos del centro (administrador) ---------- */
 const MOD_DESC={clinico:"Agendas por médico, ficha clínica, recetas y documentos, horarios de atención y la página Profesionales.",
-  turnos:"Tótem de números para la llegada, pantalla de llamado (con videos) y panel de turnos para recepción."};
+  turnos:"Tótem de números para la llegada, pantalla de llamado (con videos) y panel de turnos para recepción.",
+  reserva:"Página pública /reservar para la web del centro: el paciente toma su hora (médicos, Rayos X, Scanner) y puede anularla."};
 function pintarModulos(d){
   const box=$("#mod-lista"); box.innerHTML=""; $("#mod-msg").className="msg"; $("#mod-msg").textContent=d.error?"Aviso: "+d.error:"";
   for(const [k,m] of Object.entries(d.modulos)){
@@ -2347,6 +2349,7 @@ buildGrid(); render();
       for(const box of [$("#brand-logo"),$("#k-logo")]){const img=box.querySelector("img");img.alt=yo.centro?"Logo "+yo.centro:"Logo";img.onload=()=>box.hidden=false;img.src=yo.logo}}
     if(yo.clinico) await prepararClinico();
     if(yo.turnos) $("#btnTurnos").hidden=yo.rol==="medico";
+    if(yo.reserva) $("#btnReserva").hidden=yo.rol!=="admin";
     canWrite=yo.rol!=="lectura"&&yo.rol!=="medico";
     SIN_DINERO=yo.rol==="lectura"||yo.rol==="medico";
     document.body.classList.toggle("sin-dinero",SIN_DINERO);
